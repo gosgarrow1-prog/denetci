@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Cari ekstre - {{ cr.ad }} - {{ bugun.strftime('%d.%m.%Y') }}</title>
+<link rel="stylesheet" href="/static/style.css?v={{ static_v }}">
+<link rel="stylesheet" href="/static/cari.css?v={{ static_v }}">
+</head>
+<body class="ex-page">
+{% macro bak(k) -%}{{ (k|abs)|tl }} {% if k > 0 %}B{% elif k < 0 %}A{% endif %}{%- endmacro %}
+<div class="ex-bar no-print">
+  <button type="button" class="btn primary" onclick="window.print()">PDF olarak kaydet / Yazdır</button>
+  <span class="muted small">Açılan pencerede hedef olarak "PDF olarak kaydet"i seçin; telefonda Paylaş → Yazdır → Paylaş ile PDF'i WhatsApp'tan gönderebilirsiniz.</span>
+</div>
+<article class="ex">
+  <header class="ex-head">
+    <div>
+      <div class="ex-firma">{{ c.unvan }}</div>
+      {% if c.vergi_dairesi or c.vkn %}<div class="ex-alt">{% if c.vergi_dairesi %}{{ c.vergi_dairesi }} V.D.{% endif %}{% if c.vkn %} · VKN/TCKN {{ c.vkn }}{% endif %}</div>{% endif %}
+    </div>
+    <div class="ex-baslik">
+      <h1>Cari Hesap Ekstresi</h1>
+      <div class="ex-alt">Düzenleme tarihi {{ bugun.strftime('%d.%m.%Y') }}</div>
+    </div>
+  </header>
+
+  <section class="ex-kime">
+    <div><span class="ex-l">Sayın</span><strong>{{ cr.ad }}</strong></div>
+    <div><span class="ex-l">Dönem</span>{% if bas %}{{ bas.strftime('%d.%m.%Y') }} – {% endif %}{{ oz.tarih.strftime('%d.%m.%Y') }}</div>
+  </section>
+
+  <table class="ex-tablo">
+    <thead><tr><th>Tarih</th><th>Belge no</th><th>Açıklama</th><th class="num">Borç</th><th class="num">Alacak</th><th class="num">Bakiye</th></tr></thead>
+    <tbody>
+    {% if cr.devir or cr.devir_bilinmiyor %}
+    <tr class="ex-devir"><td></td><td></td><td>Önceki dönemden devir{% if cr.devir_bilinmiyor %} (bilinmiyor){% endif %}</td>
+      <td class="num">{{ cr.devir|tl if cr.devir > 0 }}</td><td class="num">{{ (-cr.devir)|tl if cr.devir < 0 }}</td><td class="num">{{ bak(cr.devir) }}</td></tr>
+    {% endif %}
+    {% for h in cr.hareketler %}
+    <tr><td>{{ h.tarih.strftime('%d.%m.%Y') if h.tarih }}</td><td>{{ h.fis }}</td><td>{{ h.aciklama }}</td>
+      <td class="num">{{ h.borc|tl if h.borc }}</td><td class="num">{{ h.alacak|tl if h.alacak }}</td><td class="num">{{ bak(h.bakiye) }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="3">Toplam</td>
+      <td class="num">{{ (toplam_borc + (cr.devir if cr.devir > 0 else 0))|tl }}</td>
+      <td class="num">{{ (toplam_alacak + (-cr.devir if cr.devir < 0 else 0))|tl }}</td>
+      <td class="num">{{ bak(cr.bakiye) }}</td></tr></tfoot>
+  </table>
+
+  <p class="ex-sonuc">Kayıtlarımıza göre {{ oz.tarih.strftime('%d.%m.%Y') }} tarihi itibarıyla hesabınız
+    {% if cr.bakiye == 0 %}<strong>kapanmış</strong> olup bakiye vermemektedir.{% else %}<strong>{{ (cr.bakiye|abs)|tl }} TL {{ 'borç' if cr.bakiye > 0 else 'alacak' }}</strong> bakiyesi vermektedir.{% endif %}
+    Kayıtlarınızla farklılık varsa tarafımıza bildirmenizi rica ederiz.</p>
+  <p class="ex-not">B: borç bakiyesi, A: alacak bakiyesi. Bu ekstre muhasebe kayıtlarından hazırlanmıştır; kayda geçmemiş belge ve ödemeleri içermez.</p>
+
+  <div class="ex-imza"><div>{{ c.unvan }}</div><div class="ex-imza-alan">Kaşe / İmza</div></div>
+</article>
+</body>
+</html>

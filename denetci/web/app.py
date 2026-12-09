@@ -1115,6 +1115,7 @@ def create_app() -> FastAPI:
         v["bu"] = buro.bilgiler(c.buro_id or buro_no(user))
         v["logo_url"] = "/buro/logo-acik.png" if v["bu"]["logolar"]["acik"] else ""
         v["misafir"] = user.misafir
+        v["ekstre_kok"] = f"/mukellef/{c.id}/cari/ekstre"
         if v["bag"]:
             v["url"] = _cari_url(request, v["bag"].anahtar)
             v["wa_metin"] = (f"Merhaba, {c.unvan} cari hesap durumunuzu (alıcı ve satıcı bakiyeleri, tahsilat ve ödemeler) "
@@ -1155,12 +1156,36 @@ def create_app() -> FastAPI:
         bag.son_acilis = _now()
         bag.acilis_sayisi = (bag.acilis_sayisi or 0) + 1
         bu = buro.bilgiler(c.buro_id)
-        ctx = {"request": request, "c": c, "oz": cari.mukellef_ozeti(s, c), "bu": bu,
+        ctx = {"request": request, "c": c, "oz": cari.mukellef_ozeti(s, c), "bu": bu, "ekstre_kok": f"/cari/{anahtar}/ekstre",
                "logo_url": f"/cari/{anahtar}/logo.png" if bu["logolar"]["acik"] else ""}
         s.commit()
         return templates.TemplateResponse(request, "cari_paylasim.html", ctx,
                                           headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
                                                    "Referrer-Policy": "no-referrer"})
+
+    def _ekstre(request, s, c, kod):
+        from .. import cari
+        oz = cari.mukellef_ozeti(s, c)
+        cr = next((x for x in oz.alicilar + oz.saticilar if x.kod == kod), None) or _404()
+        ilk = cr.hareketler[0].tarih if cr.hareketler else None
+        bas = ilk.replace(month=1, day=1) if ilk and ilk.year == oz.tarih.year else ilk
+        ctx = {"request": request, "c": c, "oz": oz, "cr": cr, "bas": bas, "bugun": _today(),
+               "toplam_borc": sum(h.borc for h in cr.hareketler), "toplam_alacak": sum(h.alacak for h in cr.hareketler)}
+        return templates.TemplateResponse(request, "cari_ekstre.html", ctx,
+                                          headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
+                                                   "Referrer-Policy": "no-referrer"})
+
+    @app.get("/cari/{anahtar}/ekstre/{kod}", response_class=HTMLResponse)
+    def cari_ekstre(anahtar: str, kod: str, request: Request, s=Depends(get_session)):
+        from .. import cari
+        bag = cari.bul(s, anahtar) or _404()
+        c = s.get(Client, bag.client_id) or _404()
+        return _ekstre(request, s, c, kod)
+
+    @app.get("/mukellef/{cid}/cari/ekstre/{kod}", response_class=HTMLResponse)
+    def cari_ekstre_ic(cid: int, kod: str, request: Request, user=Depends(current_user), s=Depends(get_session)):
+        c = s.get(Client, cid) or _404()
+        return _ekstre(request, s, c, kod)
 
     @app.get("/cari/{anahtar}/logo.png")
     def cari_logo(anahtar: str, s=Depends(get_session)):

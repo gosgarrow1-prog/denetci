@@ -71,6 +71,11 @@ def test_baglanti_girissiz_acilir_ve_kapatilir(app_client):  # noqa: F811
     assert r.status_code == 200 and "Cari Deneme Ltd." in r.text and "noindex" in r.text
     assert "Alıcılar" in r.text
     assert app_client.get("/cari/yanlis-anahtar").status_code == 404
+    with db.SessionLocal() as s:
+        kod = cari.mukellef_ozeti(s, s.get(Client, cid)).alicilar[0].kod
+    ex = app_client.get(f"/cari/{anahtar}/ekstre/{kod}")
+    assert ex.status_code == 200 and "Cari Hesap Ekstresi" in ex.text and "bakiyesi vermektedir" in ex.text
+    assert app_client.get(f"/cari/{anahtar}/ekstre/999.99").status_code == 404
     login(app_client)
     tok = csrf(app_client, f"/mukellef/{cid}/cari")
     assert re.search(r"1 kez açtı", app_client.get(f"/mukellef/{cid}/cari").text)
