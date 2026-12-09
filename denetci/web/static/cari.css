@@ -227,3 +227,4 @@ tr.cs-bildirildi .cs-bildir { color: var(--amber-ink, #85501A); }
 .ex-mut-fark select, .ex-mut-fark input, .ex-onay-alan input { width: 100%; box-sizing: border-box; max-width: 100%; text-overflow: ellipsis; }
 .cs-sirala { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .cs-sira { font: inherit; font-size: 13px; color: var(--ink); padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
+.cs-bl-btn { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }

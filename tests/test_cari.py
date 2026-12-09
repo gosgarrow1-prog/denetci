@@ -114,6 +114,9 @@ def test_mukellef_kayit_bildirir_buro_cozer(app_client):  # noqa: F811
     app_client.post(f"/mukellef/{cid}/cari/bildirim/{bid}", data={"csrf": csrf(app_client, f"/mukellef/{cid}/cari")})
     with db.SessionLocal() as s:
         assert s.get(CariBildirim, bid).durum == "cozuldu"
+    app_client.post(f"/mukellef/{cid}/cari/bildirim/{bid}", data={"csrf": csrf(app_client, f"/mukellef/{cid}/cari"), "islem": "sil"})
+    with db.SessionLocal() as s:
+        assert s.get(CariBildirim, bid) is None
 
 
 def test_ekstre_onay_kasesi_ve_dogrulama(app_client):  # noqa: F811

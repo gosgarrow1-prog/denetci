@@ -1200,6 +1200,10 @@ def create_app() -> FastAPI:
         if user.misafir:
             raise HTTPException(403, "Misafir hesabıyla yapılamaz")
         b = owned(s, CariBildirim, bid, cid)
+        if form.get("islem") == "sil":
+            audit(s, user, "cari_bildirim_sil", client_id=cid, detail=f"bildirim={b.id} {b.cari_ad}: {b.mesaj[:200]}")
+            s.delete(b)
+            return _redirect(s, f"/mukellef/{cid}/cari#bildirimler")
         if form.get("islem") == "ac":
             b.durum, b.cozuldu_at, b.cozen = "acik", None, None
         else:
