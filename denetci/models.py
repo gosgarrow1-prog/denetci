@@ -365,3 +365,26 @@ class CariBaglanti(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     son_acilis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     acilis_sayisi: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class CariBildirim(Base):
+    """Mükellefin cari sayfasından bildirdiği hatalı/eksik kayıt. Kaynak veriye dokunmaz; büro inceler ve çözüldü işaretler."""
+
+    __tablename__ = "cari_bildirimler"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    baglanti_id: Mapped[int | None] = mapped_column(Integer)
+    hesap_kodu: Mapped[str] = mapped_column(String(64))
+    cari_ad: Mapped[str | None] = mapped_column(String(256))
+    # Bildirilen hareket (boşsa cari geneli, ör. listede olmayan bir fatura)
+    tarih: Mapped[date | None] = mapped_column(Date, nullable=True)
+    aciklama: Mapped[str | None] = mapped_column(Text)
+    borc: Mapped[int | None] = mapped_column(Integer)
+    alacak: Mapped[int | None] = mapped_column(Integer)
+    mesaj: Mapped[str] = mapped_column(Text)
+    gonderen: Mapped[str | None] = mapped_column(String(128))
+    durum: Mapped[str] = mapped_column(String(16), default="acik")  # acik, cozuldu
+    cevap: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    cozuldu_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cozen: Mapped[str | None] = mapped_column(String(64))

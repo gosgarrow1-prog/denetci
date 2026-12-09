@@ -126,3 +126,29 @@ body.ex-page { background: #e9e4d8; padding: 20px 12px 40px; font-family: var(--
 .cs-detail tr:has(td.cs-eksi) { background: color-mix(in srgb, var(--green-soft, #E3EAD6) 45%, transparent); }
 .cs-isaret { font-size: 12px; color: var(--muted); margin: 8px 8px 0; }
 .cs-isaret b { font-size: 14px; }
+
+/* Mükellefin kayıt bildirmesi */
+.cs-bcol { width: 36px; padding-left: 0 !important; padding-right: 0 !important; text-align: center; }
+.cs-bildir { min-height: 0; height: 30px; width: 30px; padding: 0; justify-content: center; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--muted); }
+.cs-bildir:hover { border-color: var(--line-strong); color: var(--red-ink, #7E2F24); background: var(--surface); }
+.cs-bildir-genel { min-height: 0; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink-2); margin-right: auto; }
+.cs-ekstre-bar { gap: 8px; flex-wrap: wrap; }
+tr.cs-bildirildi td { background: var(--amber-soft, #F7E9CC) !important; }
+tr.cs-bildirildi .cs-bildir { color: var(--amber-ink, #85501A); }
+.cs-bildirildi-et { display: block; font-size: 11px; font-weight: 600; color: var(--amber-ink, #85501A); }
+.cs-dlg { border: 1px solid var(--line); border-radius: 12px; padding: 22px; width: min(480px, calc(100vw - 24px)); background: var(--surface); color: var(--ink); }
+.cs-dlg::backdrop { background: rgba(18, 17, 16, .45); }
+.cs-dlg h2 { margin: 0 0 6px; }
+.cs-dlg-f { display: flex; flex-direction: column; gap: 12px; }
+.cs-dlg-ozet { font-size: 13px; color: var(--muted); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin: 0; }
+.cs-dlg textarea, .cs-dlg input { font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; width: 100%; box-sizing: border-box; }
+.cs-dlg-hata { color: var(--red-ink); font-size: 13px; margin: 0; }
+.cs-dlg-btn { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* Büro ekranı: gelen bildirimler */
+.cs-bl { display: flex; flex-direction: column; gap: 8px; }
+.cs-bl-i { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface); }
+.cs-bl-i.acik { box-shadow: inset 4px 0 0 var(--amber, #A8661B); }
+.cs-bl-i.cozuldu { opacity: .7; }
+.cs-bl-m { white-space: pre-wrap; margin: 4px 0; }
+.cs-bl-i form { margin: 0; flex: none; }

@@ -81,3 +81,36 @@ def test_baglanti_girissiz_acilir_ve_kapatilir(app_client):  # noqa: F811
     assert re.search(r"1 kez açtı", app_client.get(f"/mukellef/{cid}/cari").text)
     app_client.post(f"/mukellef/{cid}/cari/iptal", data={"csrf": tok})
     assert app_client.get(f"/cari/{anahtar}").status_code == 404
+
+
+def test_mukellef_kayit_bildirir_buro_cozer(app_client):  # noqa: F811
+    from denetci import synthetic_luca
+    from denetci.config import data_dir
+    from denetci.importer.ingest import ingest
+    from denetci.models import CariBildirim
+    with db.SessionLocal() as s:
+        c = Client(unvan="Bildirim Deneme Ltd.", buro_id=1)
+        s.add(c)
+        s.flush()
+        for path in synthetic_luca.generate(data_dir() / "syn2", hatali=False, mizan=True).values():
+            ingest(s, c, path.name, path.read_bytes(), None)
+        bag = cari.yeni_baglanti(s, c.id, "burak")
+        anahtar, cid = bag.anahtar, c.id
+        kod = cari.mukellef_ozeti(s, c).alicilar[0].kod
+        s.commit()
+    sayfa = app_client.get(f"/cari/{anahtar}")
+    assert "cs-bildir" in sayfa.text
+    r = app_client.post(f"/cari/{anahtar}/bildir", data={"kod": kod, "sira": "0", "mesaj": "Bu tahsilat bize ait değil", "gonderen": "Ali"})
+    assert r.status_code == 200
+    assert app_client.post(f"/cari/{anahtar}/bildir", data={"kod": kod, "sira": "0", "mesaj": " "}).status_code == 400
+    assert app_client.post(f"/cari/{anahtar}/bildir", data={"kod": "999", "mesaj": "x"}).status_code == 400
+    assert app_client.post("/cari/yanlis/bildir", data={"kod": kod, "mesaj": "x"}).status_code == 404
+    assert "Bildirildi" in app_client.get(f"/cari/{anahtar}").text
+    login(app_client)
+    ic = app_client.get(f"/mukellef/{cid}/cari").text
+    assert "Bu tahsilat bize ait değil" in ic and "1 açık" in ic
+    with db.SessionLocal() as s:
+        bid = s.query(CariBildirim).one().id
+    app_client.post(f"/mukellef/{cid}/cari/bildirim/{bid}", data={"csrf": csrf(app_client, f"/mukellef/{cid}/cari")})
+    with db.SessionLocal() as s:
+        assert s.get(CariBildirim, bid).durum == "cozuldu"

@@ -37,6 +37,32 @@
   {% if not oz.bos %}<p class="muted small">Veri: {{ oz.donem|donem_adi }} dönemi ({{ oz.kaynak }}).</p>{% endif %}
 </section>
 
+<section class="block" id="bildirimler">
+  <div class="block-head"><h2>Mükelleften gelen bildirimler</h2>
+    <span class="muted">{{ bildirimler|selectattr('durum', 'eq', 'acik')|list|length }} açık</span></div>
+  {% if not bildirimler %}
+  <p class="muted">Henüz bildirim yok. Mükellef, sayfasındaki bir kayıtta hata görürse yanındaki bayrak düğmesiyle size bildirebilir; bildirimler burada listelenir.</p>
+  {% else %}
+  <div class="cs-bl">
+  {% for b in bildirimler %}
+    <div class="cs-bl-i {{ b.durum }}">
+      <div>
+        <strong>{{ b.cari_ad or b.hesap_kodu }}</strong> <span class="muted small">{{ b.hesap_kodu }}</span>
+        <div class="muted small">{% if b.tarih %}{{ b.tarih.strftime('%d.%m.%Y') }} · {{ b.aciklama or '' }} · ₺ {{ (b.borc or b.alacak or 0)|tl }} ({{ 'borç' if b.borc else 'alacak' }}){% else %}Belirli bir kayıt değil (eksik kayıt){% endif %}</div>
+        <p class="cs-bl-m">{{ b.mesaj }}</p>
+        <div class="muted small">{{ b.created_at|yerel_tarih }}{% if b.gonderen %} · {{ b.gonderen }}{% endif %}{% if b.durum == 'cozuldu' %} · çözüldü {{ b.cozuldu_at|yerel_tarih }}{% if b.cozen %} ({{ b.cozen }}){% endif %}{% endif %}</div>
+      </div>
+      {% if not misafir %}
+      <form method="post" action="/mukellef/{{ c.id }}/cari/bildirim/{{ b.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if b.durum == 'acik' %}<button class="btn sm">{{ icon('check', 16) }}Çözüldü</button>
+        {% else %}<input type="hidden" name="islem" value="ac"><button class="btn sm secondary">Yeniden aç</button>{% endif %}</form>
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
 <section class="block">
   <div class="block-head"><h2>Mükellefin göreceği sayfa</h2></div>
   <div class="cs-onizleme">{% include "_cari_icerik.html" %}</div>

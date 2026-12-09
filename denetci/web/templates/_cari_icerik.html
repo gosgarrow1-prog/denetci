@@ -54,25 +54,32 @@
         <span class="cs-chev" aria-hidden="true"></span>
       </summary>
       <div class="cs-detail">
-        {% if ekstre_kok %}<div class="cs-ekstre-bar"><a class="cs-ekstre-btn" href="{{ ekstre_kok }}/{{ cr.kod }}" target="_blank" rel="noopener">
+        {% if ekstre_kok or bildir_url %}<div class="cs-ekstre-bar">{% if bildir_url %}<button type="button" class="cs-bildir-genel" data-kod="{{ cr.kod }}" data-ozet="{{ cr.ad }} · listede olmayan veya eksik bir kayıt">Eksik kayıt bildir</button>{% endif %}{% endif %}
+        {% if ekstre_kok %}<a class="cs-ekstre-btn" href="{{ ekstre_kok }}/{{ cr.kod }}" target="_blank" rel="noopener">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M12 12v6"/><path d="M9 15l3 3 3-3"/></svg>
-          Ekstre (PDF) · firmaya gönder</a></div>{% endif %}
+          Ekstre (PDF) · firmaya gönder</a>{% endif %}
+        {% if ekstre_kok or bildir_url %}</div>{% endif %}
         <table>
           <thead><tr><th>Tarih</th><th>Açıklama</th><th class="num">Tutar</th>
-            <th class="num">{{ 'Alacağınız' if g == 'alici' else 'Borcunuz' }}</th></tr></thead>
+            <th class="num">{{ 'Alacağınız' if g == 'alici' else 'Borcunuz' }}</th>{% if bildir_url %}<th class="cs-bcol"><span class="sr">Bildir</span></th>{% endif %}</tr></thead>
           <tbody>
           {% if cr.devir or cr.devir_bilinmiyor %}
           <tr class="cs-devir"><td>—</td><td>Önceki dönemden devir{% if cr.devir_bilinmiyor %} (bilinmiyor){% endif %}</td><td></td>
-            <td class="num">{{ tutar(cr.devir * yon) }}</td></tr>
+            <td class="num">{{ tutar(cr.devir * yon) }}</td>{% if bildir_url %}<td></td>{% endif %}</tr>
           {% endif %}
           {% for h in cr.hareketler %}
-          <tr>
+          {% set isaretli = bildirilen and (cr.kod, h.tarih, h.borc, h.alacak) in bildirilen %}
+          <tr{% if isaretli %} class="cs-bildirildi"{% endif %}>
             <td class="cs-date">{{ h.tarih.strftime('%d.%m.%Y') if h.tarih }}</td>
             <td><span class="cs-tur cs-tur-{{ h.sinif }}">{{ h.tur }}</span>
-              {{ h.aciklama }}{% if h.fis %} <span class="cs-fis">{{ h.fis }}</span>{% endif %}</td>
+              {{ h.aciklama }}{% if h.fis %} <span class="cs-fis">{{ h.fis }}</span>{% endif %}
+              {% if isaretli %}<span class="cs-bildirildi-et">Bildirildi · inceleniyor</span>{% endif %}</td>
             {% set d = (h.borc - h.alacak) * yon %}
             <td class="num cs-tutar {{ 'cs-eksi' if d < 0 else 'cs-arti' }}">{{ '−' if d < 0 else '+' }}{{ (d|abs)|tl }}</td>
             <td class="num">{{ tutar(h.bakiye * yon) }}</td>
+            {% if bildir_url %}<td class="cs-bcol"><button type="button" class="cs-bildir" title="Bu kayıtta hata var mı? Bize bildirin" aria-label="Bu kaydı bildir"
+              data-kod="{{ cr.kod }}" data-sira="{{ loop.index0 }}" data-ozet="{{ cr.ad }} · {{ h.tarih.strftime('%d.%m.%Y') if h.tarih }} · {{ h.tur }} {{ h.aciklama }} · ₺ {{ (h.borc or h.alacak)|tl }}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/></svg></button></td>{% endif %}
           </tr>
           {% endfor %}
           </tbody>
@@ -84,6 +91,21 @@
     <p class="cs-empty cs-yok" hidden>Aramanıza uyan firma yok.</p>
   </section>
   {% endfor %}
+  {% endif %}
+
+  {% if bildir_url %}
+  <dialog class="cs-dlg" aria-labelledby="cs-dlg-h">
+    <form method="dialog" class="cs-dlg-f">
+      <h2 id="cs-dlg-h">Kaydı bildirin</h2>
+      <p class="cs-dlg-ozet"></p>
+      <label>Ne yanlış? <textarea name="mesaj" rows="4" maxlength="1000" required placeholder="Örn. bu ödeme bize ait değil / tutar 21.000 TL olmalı / bu fatura iade edildi"></textarea></label>
+      <label>Adınız (isteğe bağlı) <input name="gonderen" maxlength="128" autocomplete="name"></label>
+      <p class="cs-dlg-hata" hidden>Gönderilemedi, lütfen tekrar deneyin.</p>
+      <div class="cs-dlg-btn"><button type="button" class="btn secondary cs-dlg-iptal">Vazgeç</button><button type="submit" class="btn primary cs-dlg-gonder">Gönder</button></div>
+    </form>
+    <div class="cs-dlg-tamam" hidden><h2>Teşekkürler</h2><p>Bildiriminiz muhasebe bürosuna iletildi. İnceleyip size dönüş yapılacaktır.</p>
+      <div class="cs-dlg-btn"><button type="button" class="btn primary cs-dlg-kapat">Kapat</button></div></div>
+  </dialog>
   {% endif %}
 
   <footer class="cs-foot">
@@ -113,5 +135,31 @@
     });
   }
   if (ara) { ara.addEventListener('input', suz); acik.addEventListener('change', suz); }
+  var dlg = kok.querySelector('.cs-dlg');
+  if (dlg) {
+    var f = dlg.querySelector('form'), tamam = dlg.querySelector('.cs-dlg-tamam'), hata = dlg.querySelector('.cs-dlg-hata'), secili = null;
+    kok.querySelectorAll('.cs-bildir, .cs-bildir-genel').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.preventDefault(); secili = b;
+        dlg.querySelector('.cs-dlg-ozet').textContent = b.dataset.ozet;
+        f.hidden = false; tamam.hidden = true; hata.hidden = true; f.reset();
+        dlg.showModal(); f.mesaj.focus();
+      });
+    });
+    dlg.querySelector('.cs-dlg-iptal').addEventListener('click', function () { dlg.close(); });
+    dlg.querySelector('.cs-dlg-kapat').addEventListener('click', function () { dlg.close(); });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = new URLSearchParams({ kod: secili.dataset.kod, sira: secili.dataset.sira || '', mesaj: f.mesaj.value, gonderen: f.gonderen.value });
+      var btn = f.querySelector('.cs-dlg-gonder'); btn.disabled = true;
+      fetch({{ (bildir_url or '')|tojson }}, { method: 'POST', body: v }).then(function (r) {
+        btn.disabled = false;
+        if (!r.ok) throw 0;
+        f.hidden = true; tamam.hidden = false;
+        var tr = secili.closest('tr');
+        if (tr) { tr.classList.add('cs-bildirildi'); }
+      }).catch(function () { btn.disabled = false; hata.hidden = false; });
+    });
+  }
 })();
 </script>

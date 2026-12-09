@@ -15,7 +15,7 @@ from datetime import date
 
 from sqlalchemy import select
 
-from .models import CariBaglanti, Period
+from .models import CariBaglanti, CariBildirim, Period
 
 TUR_SINIF = {"Tahsilat": "tahsilat", "Satış": "satis", "Ödeme": "odeme", "Alış": "alis", "İade": "iade", "Devir": "devir"}
 GRUPLAR = {"alici": ("120", "Alıcılar"), "satici": ("320", "Satıcılar")}
@@ -212,3 +212,53 @@ def bul(session, anahtar: str):
     if not anahtar or len(anahtar) > 64:
         return None
     return session.scalar(select(CariBaglanti).where(CariBaglanti.anahtar == anahtar, CariBaglanti.aktif.is_(True)))
+
+
+# ---- Mükellef bildirimleri ----------------------------------------------------
+
+MESAJ_SINIR = 1000
+ACIK_BILDIRIM_SINIRI = 100  # bir bağlantıdan açık bekleyebilecek en çok bildirim
+
+
+def bildirimler(session, client_id: int) -> list:
+    """Açıklar önce, en yeniler üstte."""
+    rows = session.scalars(select(CariBildirim).where(CariBildirim.client_id == client_id)
+                           .order_by(CariBildirim.id.desc())).all()
+    return sorted(rows, key=lambda b: b.durum != "acik")
+
+
+def acik_sayisi(session, client_id: int) -> int:
+    from sqlalchemy import func
+    return session.scalar(select(func.count()).select_from(CariBildirim).where(
+        CariBildirim.client_id == client_id, CariBildirim.durum == "acik")) or 0
+
+
+def bildirilmis(session, client_id: int) -> set:
+    """Açık bildirimi olan hareketlerin anahtarları: (hesap, tarih, borç, alacak)."""
+    return {(b.hesap_kodu, b.tarih, b.borc, b.alacak) for b in session.scalars(select(CariBildirim).where(
+        CariBildirim.client_id == client_id, CariBildirim.durum == "acik"))}
+
+
+def bildir(session, bag, oz: CariOzet, kod: str, sira: int | None, mesaj: str, gonderen: str | None):
+    """sira: carinin hareket listesindeki sıra (0'dan); None ise cari geneli. Geçersizse None döner."""
+    mesaj = (mesaj or "").strip()[:MESAJ_SINIR]
+    if not mesaj:
+        return None
+    cr = next((x for x in oz.alicilar + oz.saticilar if x.kod == kod), None)
+    if cr is None:
+        return None
+    from sqlalchemy import func
+    acik = session.scalar(select(func.count()).select_from(CariBildirim).where(
+        CariBildirim.baglanti_id == bag.id, CariBildirim.durum == "acik")) or 0
+    if acik >= ACIK_BILDIRIM_SINIRI:
+        return None
+    b = CariBildirim(client_id=bag.client_id, baglanti_id=bag.id, hesap_kodu=cr.kod, cari_ad=cr.ad, mesaj=mesaj,
+                     gonderen=(gonderen or "").strip()[:128] or None)
+    if sira is not None:
+        if not 0 <= sira < len(cr.hareketler):
+            return None
+        h = cr.hareketler[sira]
+        b.tarih, b.aciklama, b.borc, b.alacak = h.tarih, h.aciklama, h.borc, h.alacak
+    session.add(b)
+    session.flush()
+    return b

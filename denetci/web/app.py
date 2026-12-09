@@ -280,6 +280,8 @@ def _shell(uid: int, c, p) -> dict:
                                                                  ImportBatch.status == "onaylandi")))
         dolu |= set(s.scalars(select(AnalysisRun.period_id).where(AnalysisRun.client_id == c.id)))
         sh["donem_gruplari"] = donem_gruplari(sh["periods"], dolu, pid, _today())
+        from .. import cari
+        sh["cari_bildirim"] = cari.acik_sayisi(s, c.id)
         sh["p"] = next((pp for pp in sh["periods"] if pp.id == pid), None)
         if sh["p"]:
             run = s.scalar(select(AnalysisRun).where(AnalysisRun.client_id == c.id, AnalysisRun.period_id == pid)
@@ -1116,6 +1118,8 @@ def create_app() -> FastAPI:
         v["logo_url"] = "/buro/logo-acik.png" if v["bu"]["logolar"]["acik"] else ""
         v["misafir"] = user.misafir
         v["ekstre_kok"] = f"/mukellef/{c.id}/cari/ekstre"
+        v["bildirimler"] = cari.bildirimler(s, c.id)
+        v["bildirilen"] = cari.bildirilmis(s, c.id)
         if v["bag"]:
             v["url"] = _cari_url(request, v["bag"].anahtar)
             v["wa_metin"] = (f"Merhaba, {c.unvan} cari hesap durumunuzu (alıcı ve satıcı bakiyeleri, tahsilat ve ödemeler) "
@@ -1157,11 +1161,42 @@ def create_app() -> FastAPI:
         bag.acilis_sayisi = (bag.acilis_sayisi or 0) + 1
         bu = buro.bilgiler(c.buro_id)
         ctx = {"request": request, "c": c, "oz": cari.mukellef_ozeti(s, c), "bu": bu, "ekstre_kok": f"/cari/{anahtar}/ekstre",
+               "bildir_url": f"/cari/{anahtar}/bildir", "bildirilen": cari.bildirilmis(s, c.id),
                "logo_url": f"/cari/{anahtar}/logo.png" if bu["logolar"]["acik"] else ""}
         s.commit()
         return templates.TemplateResponse(request, "cari_paylasim.html", ctx,
                                           headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
                                                    "Referrer-Policy": "no-referrer"})
+
+    @app.post("/cari/{anahtar}/bildir")
+    async def cari_bildir(anahtar: str, request: Request, s=Depends(get_session)):
+        """Mükellefin giriş yapmadan gönderdiği kayıt bildirimi (anahtar yetki yerine geçer)."""
+        from .. import cari
+        bag = cari.bul(s, anahtar) or _404()
+        c = s.get(Client, bag.client_id) or _404()
+        form = await request.form()
+        sira = str(form.get("sira") or "").strip()
+        b = cari.bildir(s, bag, cari.mukellef_ozeti(s, c), str(form.get("kod") or ""),
+                        int(sira) if sira.isdigit() else None, str(form.get("mesaj") or ""), str(form.get("gonderen") or ""))
+        if b is None:
+            raise HTTPException(400, "Bildirim alınamadı")
+        audit(s, None, "cari_bildirim", client_id=c.id, detail=f"bildirim={b.id}")
+        s.commit()
+        return {"ok": True}
+
+    @app.post("/mukellef/{cid}/cari/bildirim/{bid}")
+    async def cari_bildirim_durum(cid: int, bid: int, request: Request, user=Depends(current_user), s=Depends(get_session)):
+        from ..models import CariBildirim
+        form = await form_checked(request)
+        if user.misafir:
+            raise HTTPException(403, "Misafir hesabıyla yapılamaz")
+        b = owned(s, CariBildirim, bid, cid)
+        if form.get("islem") == "ac":
+            b.durum, b.cozuldu_at, b.cozen = "acik", None, None
+        else:
+            b.durum, b.cozuldu_at, b.cozen = "cozuldu", _now(), user.username
+        audit(s, user, "cari_bildirim_" + b.durum, client_id=cid, detail=f"bildirim={b.id}")
+        return _redirect(s, f"/mukellef/{cid}/cari#bildirimler")
 
     def _ekstre(request, s, c, kod):
         from .. import cari
