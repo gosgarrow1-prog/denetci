@@ -114,3 +114,34 @@ def test_mukellef_kayit_bildirir_buro_cozer(app_client):  # noqa: F811
     app_client.post(f"/mukellef/{cid}/cari/bildirim/{bid}", data={"csrf": csrf(app_client, f"/mukellef/{cid}/cari")})
     with db.SessionLocal() as s:
         assert s.get(CariBildirim, bid).durum == "cozuldu"
+
+
+def test_ekstre_onay_kasesi_ve_dogrulama(app_client):  # noqa: F811
+    from denetci import synthetic_luca
+    from denetci.config import data_dir
+    from denetci.importer.ingest import ingest
+    from denetci.models import CariOnay
+    with db.SessionLocal() as s:
+        c = Client(unvan="Onay Deneme Ltd.", buro_id=1)
+        s.add(c)
+        s.flush()
+        for path in synthetic_luca.generate(data_dir() / "syn3", hatali=False, mizan=True).values():
+            ingest(s, c, path.name, path.read_bytes(), None)
+        anahtar = cari.yeni_baglanti(s, c.id, "burak").anahtar
+        kod = cari.mukellef_ozeti(s, c).alicilar[0].kod
+        s.commit()
+    url = f"/cari/{anahtar}/ekstre/{kod}"
+    assert "Onayla ve kaşe bas" in app_client.get(url).text
+    assert app_client.post(url + "/onay", data={"onaylayan": "Ayşe Kaya"}).status_code == 400  # kutu işaretsiz
+    r = app_client.post(url + "/onay", data={"onaylayan": "Ayşe Kaya", "gorev": "Muhasebe", "kabul": "1"}, follow_redirects=False)
+    assert r.status_code == 303
+    sayfa = app_client.get(url).text
+    assert "ONAYLANDI" in sayfa and "Ayşe Kaya" in sayfa and "Onayla ve kaşe bas" not in sayfa
+    with db.SessionLocal() as s:
+        o = s.query(CariOnay).one()
+    d = app_client.get(f"/dogrula/{o.kod}")
+    assert d.status_code == 200 and "Bu onay geçerlidir" in d.text and "Onay Deneme Ltd." in d.text
+    assert app_client.get("/dogrula/YOK0-YOK0").status_code == 404
+    # Kayıt değişirse eski kaşe görünmez
+    cr = cari.Cari(kod, "x", "alici", devir=1, bakiye=1)
+    assert cari.ekstre_ozeti(cr, None) != o.ozet

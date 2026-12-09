@@ -1198,13 +1198,22 @@ def create_app() -> FastAPI:
         audit(s, user, "cari_bildirim_" + b.durum, client_id=cid, detail=f"bildirim={b.id}")
         return _redirect(s, f"/mukellef/{cid}/cari#bildirimler")
 
-    def _ekstre(request, s, c, kod):
+    def _ekstre_cari(s, c, kod):
         from .. import cari
         oz = cari.mukellef_ozeti(s, c)
         cr = next((x for x in oz.alicilar + oz.saticilar if x.kod == kod), None) or _404()
+        return oz, cr
+
+    def _ekstre(request, s, c, kod, anahtar=None):
+        from .. import cari
+        oz, cr = _ekstre_cari(s, c, kod)
         ilk = cr.hareketler[0].tarih if cr.hareketler else None
         bas = ilk.replace(month=1, day=1) if ilk and ilk.year == oz.tarih.year else ilk
-        ctx = {"request": request, "c": c, "oz": oz, "cr": cr, "bas": bas, "bugun": _today(),
+        onay = cari.onay_bul(s, c.id, cr.kod, cari.ekstre_ozeti(cr, oz.tarih))
+        eski = None if onay else cari.son_onay(s, c.id, cr.kod)
+        ctx = {"request": request, "c": c, "oz": oz, "cr": cr, "bas": bas, "bugun": _today(), "onay": onay, "eski_onay": eski,
+               "onay_url": f"/cari/{anahtar}/ekstre/{cr.kod}/onay" if anahtar else None,
+               "dogrula_kok": str(request.base_url).rstrip("/") + "/dogrula",
                "toplam_borc": sum(h.borc for h in cr.hareketler), "toplam_alacak": sum(h.alacak for h in cr.hareketler)}
         return templates.TemplateResponse(request, "cari_ekstre.html", ctx,
                                           headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
@@ -1215,7 +1224,33 @@ def create_app() -> FastAPI:
         from .. import cari
         bag = cari.bul(s, anahtar) or _404()
         c = s.get(Client, bag.client_id) or _404()
-        return _ekstre(request, s, c, kod)
+        return _ekstre(request, s, c, kod, anahtar)
+
+    @app.post("/cari/{anahtar}/ekstre/{kod}/onay")
+    async def cari_ekstre_onay(anahtar: str, kod: str, request: Request, s=Depends(get_session)):
+        """Mükellef ekstreyi kendi adına onaylar; ekstreye doğrulama kodlu kaşe basılır."""
+        from .. import cari
+        bag = cari.bul(s, anahtar) or _404()
+        c = s.get(Client, bag.client_id) or _404()
+        form = await request.form()
+        oz, cr = _ekstre_cari(s, c, kod)
+        if not form.get("kabul"):
+            raise HTTPException(400, "Onay kutusu işaretlenmedi")
+        o = cari.onayla(s, bag, cr, oz.tarih, str(form.get("onaylayan") or ""), str(form.get("gorev") or ""))
+        if o is None:
+            raise HTTPException(400, "Ad soyad gerekli")
+        audit(s, None, "cari_onay", client_id=c.id, detail=f"onay={o.id} kod={o.kod}")
+        return _redirect(s, f"/cari/{anahtar}/ekstre/{quote(kod)}")
+
+    @app.get("/dogrula/{kod}", response_class=HTMLResponse)
+    def cari_onay_dogrula(kod: str, request: Request, s=Depends(get_session)):
+        """Ekstredeki kaşenin gerçek olup olmadığını herkes doğrulayabilir (yalnızca kaşedeki bilgiler gösterilir)."""
+        from .. import cari
+        o = cari.dogrula(s, kod)
+        c = s.get(Client, o.client_id) if o else None
+        return templates.TemplateResponse(request, "cari_dogrula.html", {"request": request, "o": o, "c": c, "kod": kod},
+                                          status_code=200 if o else 404,
+                                          headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store"})
 
     @app.get("/mukellef/{cid}/cari/ekstre/{kod}", response_class=HTMLResponse)
     def cari_ekstre_ic(cid: int, kod: str, request: Request, user=Depends(current_user), s=Depends(get_session)):

@@ -388,3 +388,22 @@ class CariBildirim(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     cozuldu_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cozen: Mapped[str | None] = mapped_column(String(64))
+
+
+class CariOnay(Base):
+    """Mükellefin bir cari ekstresini kendi adına onaylaması (elektronik onay kaşesi; e-imza değildir).
+    Onay, ekstrenin o anki içeriğine (özet) bağlıdır: kayıtlar değişirse kaşe görünmez, yeniden onay gerekir."""
+
+    __tablename__ = "cari_onaylar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    baglanti_id: Mapped[int | None] = mapped_column(Integer)
+    hesap_kodu: Mapped[str] = mapped_column(String(64))
+    cari_ad: Mapped[str | None] = mapped_column(String(256))
+    ozet: Mapped[str] = mapped_column(String(64))
+    bakiye: Mapped[int] = mapped_column(Integer)
+    kayit_tarihi: Mapped[date | None] = mapped_column(Date, nullable=True)  # ekstrenin "tarihi itibarıyla" tarihi
+    onaylayan: Mapped[str] = mapped_column(String(128))
+    gorev: Mapped[str | None] = mapped_column(String(128))
+    kod: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

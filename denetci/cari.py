@@ -15,7 +15,7 @@ from datetime import date
 
 from sqlalchemy import select
 
-from .models import CariBaglanti, CariBildirim, Period
+from .models import CariBaglanti, CariBildirim, CariOnay, Period
 
 TUR_SINIF = {"Tahsilat": "tahsilat", "Satış": "satis", "Ödeme": "odeme", "Alış": "alis", "İade": "iade", "Devir": "devir"}
 GRUPLAR = {"alici": ("120", "Alıcılar"), "satici": ("320", "Satıcılar")}
@@ -262,3 +262,51 @@ def bildir(session, bag, oz: CariOzet, kod: str, sira: int | None, mesaj: str, g
     session.add(b)
     session.flush()
     return b
+
+
+# ---- Ekstre onayı (kaşe) ------------------------------------------------------
+
+def ekstre_ozeti(cr: Cari, tarih) -> str:
+    """Ekstrenin içeriğinin parmak izi: devir, tüm hareketler ve tarih. Kayıt değişirse değişir."""
+    import hashlib
+    parcalar = [cr.kod, str(tarih), str(cr.devir)] + [f"{h.tarih}|{h.borc}|{h.alacak}" for h in cr.hareketler]
+    return hashlib.sha256("\n".join(parcalar).encode()).hexdigest()
+
+
+def onay_bul(session, client_id: int, kod: str, ozet: str):
+    return session.scalar(select(CariOnay).where(CariOnay.client_id == client_id, CariOnay.hesap_kodu == kod,
+                                                 CariOnay.ozet == ozet).order_by(CariOnay.id.desc()))
+
+
+def son_onay(session, client_id: int, kod: str):
+    return session.scalar(select(CariOnay).where(CariOnay.client_id == client_id, CariOnay.hesap_kodu == kod)
+                          .order_by(CariOnay.id.desc()))
+
+
+def _onay_kodu() -> str:
+    harf = "ABCDEFGHJKLMNPRSTUVYZ23456789"
+    k = "".join(secrets.choice(harf) for _ in range(8))
+    return f"{k[:4]}-{k[4:]}"
+
+
+def onayla(session, bag, cr: Cari, tarih, onaylayan: str, gorev: str | None):
+    onaylayan = (onaylayan or "").strip()[:128]
+    if not onaylayan:
+        return None
+    ozet = ekstre_ozeti(cr, tarih)
+    var = onay_bul(session, bag.client_id, cr.kod, ozet)
+    if var:
+        return var
+    o = CariOnay(client_id=bag.client_id, baglanti_id=bag.id, hesap_kodu=cr.kod, cari_ad=cr.ad, ozet=ozet,
+                 bakiye=cr.bakiye, kayit_tarihi=tarih, onaylayan=onaylayan, gorev=(gorev or "").strip()[:128] or None,
+                 kod=_onay_kodu())
+    session.add(o)
+    session.flush()
+    return o
+
+
+def dogrula(session, kod: str):
+    kod = (kod or "").strip().upper()
+    if len(kod) > 16:
+        return None
+    return session.scalar(select(CariOnay).where(CariOnay.kod == kod))

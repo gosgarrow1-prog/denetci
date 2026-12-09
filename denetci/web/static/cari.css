@@ -152,3 +152,24 @@ tr.cs-bildirildi .cs-bildir { color: var(--amber-ink, #85501A); }
 .cs-bl-i.cozuldu { opacity: .7; }
 .cs-bl-m { white-space: pre-wrap; margin: 4px 0; }
 .cs-bl-i form { margin: 0; flex: none; }
+
+/* Ekstre onay kaşesi */
+.ex-kase { width: 230px; padding: 5px; border: 3px solid #1f4fa0; border-radius: 10px; color: #1f4fa0; transform: rotate(-5deg);
+  font-family: var(--f-metin, system-ui, sans-serif); text-align: center; opacity: .92; mix-blend-mode: multiply; margin-top: 4px; }
+.ex-kase-ic { border: 1.5px solid #1f4fa0; border-radius: 6px; padding: 8px 8px 7px; display: flex; flex-direction: column; gap: 2px; }
+.ex-kase-ust { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; line-height: 1.25; }
+.ex-kase-ana { font-size: 24px; font-weight: 800; letter-spacing: .12em; border-top: 1.5px solid #1f4fa0; border-bottom: 1.5px solid #1f4fa0; margin: 4px 0; padding: 2px 0; }
+.ex-kase-alt { font-size: 11px; font-weight: 600; }
+.ex-kase-kod { font-size: 10px; font-weight: 700; letter-spacing: .04em; margin-top: 2px; }
+.ex-dogrula { font-size: 11px; color: #555; margin-top: 18px; border-top: 1px solid #e2ddd2; padding-top: 8px; }
+.ex-onay { max-width: 210mm; margin: 22px auto 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; font-family: var(--f-metin, system-ui, sans-serif); }
+.ex-onay h2 { font-family: var(--f-metin, system-ui, sans-serif); font-size: 17px; font-weight: 700; margin: 0; }
+.ex-onay-alan { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ex-onay input:not([type=checkbox]) { font: inherit; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 8px; }
+.ex-onay button { align-self: flex-start; }
+@media (max-width: 640px) { .ex-onay-alan { grid-template-columns: 1fr; } }
+.ex-dg dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 14px 0; }
+.ex-dg dt { color: var(--muted); font-size: 13px; }
+.ex-dg dd { margin: 0; font-weight: 600; }
+.ex-dg.ok { box-shadow: inset 4px 0 0 var(--green, #4E7A4A); }
+.ex-dg.yok { box-shadow: inset 4px 0 0 var(--red, #9A3B2E); }

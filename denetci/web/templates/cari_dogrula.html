@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Ekstre onayı doğrulama</title>
+<link rel="stylesheet" href="/static/style.css?v={{ static_v }}">
+<link rel="stylesheet" href="/static/cari.css?v={{ static_v }}">
+</head>
+<body class="cs-page">
+<div class="cs" style="max-width:560px">
+  <section class="cs-card ex-dg {{ 'ok' if o else 'yok' }}">
+  {% if o %}
+    <p class="cs-eyebrow">Ekstre onayı doğrulandı</p>
+    <h1>Bu onay geçerlidir</h1>
+    <dl>
+      <dt>Onaylayan firma</dt><dd>{{ c.unvan }}</dd>
+      <dt>Karşı firma</dt><dd>{{ o.cari_ad }}</dd>
+      <dt>Ekstre tarihi</dt><dd>{{ o.kayit_tarihi.strftime('%d.%m.%Y') if o.kayit_tarihi }} itibarıyla</dd>
+      <dt>Bakiye</dt><dd>{{ (o.bakiye|abs)|tl }} TL {% if o.bakiye > 0 %}borç{% elif o.bakiye < 0 %}alacak{% endif %}</dd>
+      <dt>Onaylayan</dt><dd>{{ o.onaylayan }}{% if o.gorev %} · {{ o.gorev }}{% endif %}</dd>
+      <dt>Onay zamanı</dt><dd>{{ o.created_at|yerel_tarih }}</dd>
+      <dt>Doğrulama kodu</dt><dd>{{ o.kod }}</dd>
+    </dl>
+    <p class="muted small">Elinizdeki ekstrede bakiye ve tarih bu bilgilerle aynı değilse ekstre değiştirilmiş olabilir. Bu onay elektronik imza değildir.</p>
+  {% else %}
+    <h1>Onay bulunamadı</h1>
+    <p>“{{ kod }}” koduyla kayıtlı bir ekstre onayı yok. Kodu kontrol edin.</p>
+  {% endif %}
+  </section>
+</div>
+</body>
+</html>

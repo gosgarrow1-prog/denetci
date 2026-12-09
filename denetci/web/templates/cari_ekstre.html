@@ -12,6 +12,7 @@
 <body class="ex-page">
 {% macro bak(k) -%}{{ (k|abs)|tl }} {% if k > 0 %}B{% elif k < 0 %}A{% endif %}{%- endmacro %}
 <div class="ex-bar no-print">
+{% if not onay and onay_url %}<a class="btn secondary" href="#onay">Onayla (kaşe bas)</a>{% endif %}
   <button type="button" class="btn primary" onclick="window.print()">PDF olarak kaydet / Yazdır</button>
   <span class="muted small">Açılan pencerede hedef olarak "PDF olarak kaydet"i seçin; telefonda Paylaş → Yazdır → Paylaş ile PDF'i WhatsApp'tan gönderebilirsiniz.</span>
 </div>
@@ -55,7 +56,37 @@
     Kayıtlarınızla farklılık varsa tarafımıza bildirmenizi rica ederiz.</p>
   <p class="ex-not">B: borç bakiyesi, A: alacak bakiyesi. Bu ekstre muhasebe kayıtlarından hazırlanmıştır; kayda geçmemiş belge ve ödemeleri içermez.</p>
 
-  <div class="ex-imza"><div>{{ c.unvan }}</div><div class="ex-imza-alan">Kaşe / İmza</div></div>
+  <div class="ex-imza"><div>{{ c.unvan }}</div>
+  {% if onay %}
+    <div class="ex-kase" role="img" aria-label="Onaylandı kaşesi">
+      <div class="ex-kase-ic">
+        <div class="ex-kase-ust">{{ c.unvan }}</div>
+        <div class="ex-kase-ana">ONAYLANDI</div>
+        <div class="ex-kase-alt">{{ onay.created_at|yerel_tarih }}</div>
+        <div class="ex-kase-alt">{{ onay.onaylayan }}{% if onay.gorev %} · {{ onay.gorev }}{% endif %}</div>
+        <div class="ex-kase-kod">Doğrulama kodu {{ onay.kod }}</div>
+      </div>
+    </div>
+  {% else %}
+    <div class="ex-imza-alan">Kaşe / İmza</div>
+  {% endif %}
+  </div>
+  {% if onay %}
+  <p class="ex-dogrula">Bu ekstre {{ onay.created_at|yerel_tarih }} tarihinde {{ onay.onaylayan }} tarafından elektronik olarak onaylanmıştır.
+    Doğrulamak için: <strong>{{ dogrula_kok }}/{{ onay.kod }}</strong></p>
+  {% endif %}
 </article>
+{% if not onay and onay_url %}
+  <form class="ex-onay no-print" id="onay" method="post" action="{{ onay_url }}">
+    <h2>Ekstreyi onaylayın</h2>
+    <p class="muted small">Onaylayınca ekstreye adınız, tarih ve doğrulama kodu bulunan bir <strong>ONAYLANDI</strong> kaşesi basılır. Karşı firma bu kodla ekstrenin sizin tarafınızdan onaylandığını doğrulayabilir.{% if eski_onay %} Bu firmanın daha önce onaylanan ekstresi ({{ eski_onay.created_at|yerel_tarih }}) sonradan değişen kayıtlar nedeniyle geçerli değil; yeniden onaylayın.{% endif %}</p>
+    <div class="ex-onay-alan">
+      <label>Ad soyad <input name="onaylayan" required maxlength="128" autocomplete="name"></label>
+      <label>Görev / unvan (isteğe bağlı) <input name="gorev" maxlength="128" placeholder="Örn. Muhasebe sorumlusu"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="kabul" value="1" required> Bu ekstreyi {{ c.unvan }} adına onaylıyorum.</label>
+    <button class="btn primary">Onayla ve kaşe bas</button>
+  </form>
+{% endif %}
 </body>
 </html>
