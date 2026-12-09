@@ -83,6 +83,21 @@ templates.env.filters["donem_adi"] = donem_adi
 templates.env.filters["tl0"] = tl0
 templates.env.filters["sayi"] = lambda n: f"{int(n or 0):,}".replace(",", ".")
 templates.env.filters["id_of"] = id
+templates.env.filters["trkucuk"] = lambda s: (s or "").replace("I", "ı").replace("İ", "i").lower()
+
+
+def yerel_tarih(dt) -> str:
+    """UTC zamanı Türkiye saatiyle gün.ay.yıl saat:dakika."""
+    if dt is None:
+        return "—"
+    from datetime import timezone as _tz
+    from zoneinfo import ZoneInfo
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=_tz.utc)
+    return dt.astimezone(ZoneInfo("Europe/Istanbul")).strftime("%d.%m.%Y %H:%M")
+
+
+templates.env.filters["yerel_tarih"] = yerel_tarih
 
 
 def yz_metin(text: str):
@@ -1083,6 +1098,77 @@ def create_app() -> FastAPI:
         if p:
             _nakit_view(s, c, p, v)
         return render(request, "finance.html", active="finansal", **v)
+
+    # ---- Mükellefe cari sayfası ----------------------------------------------------
+
+    def _cari_url(request, anahtar):
+        return str(request.base_url).rstrip("/") + f"/cari/{anahtar}"
+
+    @app.get("/mukellef/{cid}/cari", response_class=HTMLResponse)
+    def cari_page(cid: int, request: Request, user=Depends(current_user), s=Depends(get_session), donem: int | None = None):
+        from .. import cari
+        c = s.get(Client, cid) or _404()
+        periods, p = _period_of(s, cid, donem)
+        v = _view(s, c, p, request)
+        v["oz"] = cari.mukellef_ozeti(s, c)
+        v["bag"] = cari.aktif_baglanti(s, c.id)
+        v["bu"] = buro.bilgiler(c.buro_id or buro_no(user))
+        v["logo_url"] = "/buro/logo-acik.png" if v["bu"]["logolar"]["acik"] else ""
+        v["misafir"] = user.misafir
+        if v["bag"]:
+            v["url"] = _cari_url(request, v["bag"].anahtar)
+            v["wa_metin"] = (f"Merhaba, {c.unvan} cari hesap durumunuzu (alıcı ve satıcı bakiyeleri, tahsilat ve ödemeler) "
+                             f"aşağıdaki bağlantıdan görebilirsiniz:\n{v['url']}\n{v['bu'].get('unvan', '')}")
+        return render(request, "cari.html", active="cari", **v)
+
+    @app.post("/mukellef/{cid}/cari/baglanti")
+    async def cari_baglanti(cid: int, request: Request, user=Depends(current_user), s=Depends(get_session)):
+        from .. import cari
+        await form_checked(request)
+        if user.misafir:
+            raise HTTPException(403, "Misafir hesabıyla yapılamaz")
+        c = s.get(Client, cid) or _404()
+        cari.yeni_baglanti(s, c.id, user.username)
+        audit(s, user, "cari_baglanti", client_id=c.id)
+        request.session["flash"] = [{"filename": "Bağlantı", "status": "aktarildi",
+                                     "message": "Yeni bağlantı hazır. Varsa eski bağlantı artık açılmaz."}]
+        return _redirect(s, f"/mukellef/{c.id}/cari")
+
+    @app.post("/mukellef/{cid}/cari/iptal")
+    async def cari_iptal(cid: int, request: Request, user=Depends(current_user), s=Depends(get_session)):
+        from .. import cari
+        await form_checked(request)
+        if user.misafir:
+            raise HTTPException(403, "Misafir hesabıyla yapılamaz")
+        c = s.get(Client, cid) or _404()
+        cari.iptal(s, c.id)
+        audit(s, user, "cari_iptal", client_id=c.id)
+        request.session["flash"] = [{"filename": "Bağlantı", "status": "aktarildi", "message": "Bağlantı kapatıldı, artık açılmaz."}]
+        return _redirect(s, f"/mukellef/{c.id}/cari")
+
+    @app.get("/cari/{anahtar}", response_class=HTMLResponse)
+    def cari_paylasim(anahtar: str, request: Request, s=Depends(get_session)):
+        """Mükellefin giriş yapmadan açtığı sayfa. Yalnızca bağlantının mükellefini gösterir."""
+        from .. import cari
+        bag = cari.bul(s, anahtar) or _404()
+        c = s.get(Client, bag.client_id) or _404()
+        bag.son_acilis = _now()
+        bag.acilis_sayisi = (bag.acilis_sayisi or 0) + 1
+        bu = buro.bilgiler(c.buro_id)
+        ctx = {"request": request, "c": c, "oz": cari.mukellef_ozeti(s, c), "bu": bu,
+               "logo_url": f"/cari/{anahtar}/logo.png" if bu["logolar"]["acik"] else ""}
+        s.commit()
+        return templates.TemplateResponse(request, "cari_paylasim.html", ctx,
+                                          headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
+                                                   "Referrer-Policy": "no-referrer"})
+
+    @app.get("/cari/{anahtar}/logo.png")
+    def cari_logo(anahtar: str, s=Depends(get_session)):
+        from .. import cari
+        bag = cari.bul(s, anahtar) or _404()
+        c = s.get(Client, bag.client_id) or _404()
+        yol = buro.logo_yolu("acik", c.buro_id) or _404()
+        return FileResponse(yol, media_type="image/png")
 
     @app.get("/mukellef/{cid}/ceyrek", response_class=HTMLResponse)
     def ceyrek_page(cid: int, request: Request, user=Depends(current_user), s=Depends(get_session), donem: int | None = None):

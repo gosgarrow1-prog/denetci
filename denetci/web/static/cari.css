@@ -1,0 +1,83 @@
+/* Mükellefe gönderilen cari sayfası (style.css'teki büro temasını kullanır). Telefonda okunacak biçimde. */
+.cs { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.cs-head { text-align: center; padding: 6px 0 4px; }
+.cs-buro { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+.cs-buro img { max-height: 64px; max-width: 240px; }
+.cs-buro img + span { display: none; }
+.cs-eyebrow { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--gold-dark, #8F6D22); margin: 0 0 4px; }
+.cs-head h1 { font-size: 32px; }
+.cs-asof { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
+.cs-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+
+.cs-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cs-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; min-height: 0; height: auto;
+  padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; font-weight: 400; }
+.cs-tile:hover { background: var(--surface-2); }
+.cs-tl { font-size: 13px; color: var(--muted); }
+.cs-tv { font-family: var(--f-baslik, serif); font-size: 30px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cs-ts { font-size: 12px; color: var(--muted); }
+.cs-t-al { box-shadow: inset 4px 0 0 var(--green, #4E7A4A); }
+.cs-t-bo { box-shadow: inset 4px 0 0 var(--red, #9A3B2E); }
+
+.cs-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.cs-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px; background: var(--surface); }
+.cs-seg button { min-height: 38px; border: 0; background: transparent; border-radius: 999px; padding: 0 16px; font-weight: 600; color: var(--ink-2); }
+.cs-seg button span { font-weight: 500; color: var(--muted); margin-left: 4px; }
+.cs-seg button.on { background: var(--navy, #121110); color: #fff; }
+.cs-seg button.on span { color: var(--gold-light, #E3C784); }
+.cs-ara { flex: 1 1 220px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; }
+.cs-chk { display: inline-flex; flex-direction: row; gap: 8px; align-items: center; font-size: 14px; color: var(--ink-2); margin: 0; }
+.cs-chk input { width: 18px; height: 18px; min-height: 0; margin: 0; }
+
+.cs-list { display: flex; flex-direction: column; gap: 8px; }
+.cs-list[hidden], .cs-row[hidden], .cs-yok[hidden] { display: none; }
+.cs-row { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.cs-row summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; }
+.cs-row summary::-webkit-details-marker { display: none; }
+.cs-row[open] summary { border-bottom: 1px solid var(--line); }
+.cs-name { flex: 1 1 auto; min-width: 0; font-weight: 600; display: flex; flex-direction: column; color: var(--ink); }
+.cs-name small { font-weight: 400; font-size: 12px; color: var(--muted); }
+.cs-bal { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.cs-bal strong { color: var(--ink); font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cs-d { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.cs-al { background: var(--green-soft, #E3EAD6); color: var(--green-ink, #3B5E38); }
+.cs-bo { background: var(--red-soft, #F6E1DA); color: var(--red-ink, #7E2F24); }
+.cs-av { background: var(--amber-soft, #F7E9CC); color: var(--amber-ink, #85501A); }
+.cs-ok { background: var(--gray-soft, #EFE7D6); color: var(--gray-ink, #5E5547); }
+.cs-chev { width: 10px; height: 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: -4px 4px 0 2px; flex: none; transition: transform .15s; }
+.cs-row[open] .cs-chev { transform: rotate(-135deg); margin-top: 4px; }
+
+.cs-detail { padding: 4px 8px 10px; overflow-x: auto; }
+.cs-detail table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cs-detail th { font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+.cs-detail td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cs-detail tr:last-child td { border-bottom: 0; }
+.cs-detail .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cs-detail td.num:last-child { font-weight: 600; }
+.cs-date { white-space: nowrap; color: var(--ink-2); }
+.cs-devir td { color: var(--muted); font-style: italic; }
+.cs-fis { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.cs-tur { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; margin-right: 4px; background: var(--gray-soft); color: var(--gray-ink); }
+.cs-tur-tahsilat, .cs-tur-odeme { background: var(--green-soft, #E3EAD6); color: var(--green-ink, #3B5E38); }
+.cs-tur-iade { background: var(--amber-soft, #F7E9CC); color: var(--amber-ink, #85501A); }
+.cs-empty { color: var(--muted); padding: 12px 4px; }
+.cs-foot { border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px; color: var(--muted); }
+.cs-iletisim strong { color: var(--ink); }
+
+/* Paylaşılan sayfa: uygulama iskeleti yok */
+body.cs-page { padding: 28px 16px 40px; }
+@media (max-width: 640px) {
+  body.cs-page { padding: 18px 10px 30px; }
+  .cs-head h1 { font-size: 26px; }
+  .cs-tiles { grid-template-columns: 1fr; }
+  .cs-tv { font-size: 26px; }
+  .cs-detail th:nth-child(3), .cs-detail td:nth-child(3), .cs-detail th:nth-child(4), .cs-detail td:nth-child(4) { display: none; }
+  .cs-detail .cs-mob { display: inline; }
+}
+.cs-mob { display: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* Uygulamadaki paylaşım kutusu */
+.cs-share { display: flex; flex-direction: column; gap: 10px; }
+.cs-link { display: flex; gap: 8px; flex-wrap: wrap; }
+.cs-link input { flex: 1 1 320px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-2); }
+.cs-onizleme { background: var(--bg); border: 1px dashed var(--line-strong); border-radius: 12px; padding: 24px 16px; }

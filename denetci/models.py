@@ -350,3 +350,18 @@ class IsDurumu(Base):
     durum: Mapped[str] = mapped_column(String(16), default="verildi")
     kullanici: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class CariBaglanti(Base):
+    """Mükellefe gönderilen cari bakiye sayfasının bağlantısı. Giriş gerektirmez; anahtarı bilen sayfayı görür.
+    Her mükellefin en fazla bir açık bağlantısı olur; iptal edilen bağlantı bir daha açılmaz."""
+
+    __tablename__ = "cari_baglantilar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    anahtar: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    aktif: Mapped[bool] = mapped_column(Boolean, default=True)
+    olusturan: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    son_acilis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    acilis_sayisi: Mapped[int] = mapped_column(Integer, default=0)

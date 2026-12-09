@@ -1,0 +1,114 @@
+{#- Mükellefe gönderilen cari sayfasının içeriği. Hem paylaşılan sayfada hem uygulamadaki önizlemede kullanılır.
+    Gerekenler: oz (cari.CariOzet), c (mükellef), bu (büro bilgileri), logo_url (veya boş). -#}
+{% macro tutar(k) -%}{{ '−' if k < 0 }}{{ (k|abs)|tl }}{%- endmacro %}
+{% macro durum(cr) -%}
+{% set b = cr.bakiye if cr.grup == 'alici' else -cr.bakiye %}
+{% if b > 0 %}<span class="cs-d {{ 'cs-al' if cr.grup == 'alici' else 'cs-bo' }}">{{ 'Alacağınız' if cr.grup == 'alici' else 'Borcunuz' }}</span>
+{% elif b < 0 %}<span class="cs-d cs-av">{{ 'Avans · borcunuz' if cr.grup == 'alici' else 'Avans · alacağınız' }}</span>
+{% else %}<span class="cs-d cs-ok">Kapandı</span>{% endif %}
+{%- endmacro %}
+<div class="cs">
+  <header class="cs-head">
+    <div class="cs-buro">
+      {% if logo_url %}<img src="{{ logo_url }}" alt="{{ bu.get('unvan', '') }}">{% endif %}
+      <span>{{ bu.get('unvan', '') }}</span>
+    </div>
+    <p class="cs-eyebrow">Cari hesap durumu</p>
+    <h1>{{ c.unvan }}</h1>
+    {% if oz.tarih %}<p class="cs-asof">{{ oz.tarih.strftime('%d.%m.%Y') }} tarihine kadar muhasebeye işlenmiş kayıtlar</p>{% endif %}
+  </header>
+
+  {% if oz.bos %}
+  <section class="cs-card"><p>Henüz gösterilecek cari kaydı yok. Muhasebe kayıtlarınız işlendikçe bu sayfa kendiliğinden güncellenir.</p></section>
+  {% else %}
+  {% set al = oz.alicilar|selectattr('bakiye', 'gt', 0)|map(attribute='bakiye')|sum %}
+  {% set bo = oz.saticilar|selectattr('bakiye', 'lt', 0)|map(attribute='bakiye')|sum %}
+  <div class="cs-tiles">
+    <button type="button" class="cs-tile cs-t-al" data-sekme="alici">
+      <span class="cs-tl">Müşterilerinizden alacağınız</span><span class="cs-tv">₺ {{ al|tl }}</span>
+      <span class="cs-ts">{{ oz.alicilar|length }} alıcı · {{ oz.alicilar|selectattr('bakiye', 'gt', 0)|list|length }} tanesinde açık bakiye</span></button>
+    <button type="button" class="cs-tile cs-t-bo" data-sekme="satici">
+      <span class="cs-tl">Tedarikçilerinize borcunuz</span><span class="cs-tv">₺ {{ (-bo)|tl }}</span>
+      <span class="cs-ts">{{ oz.saticilar|length }} satıcı · {{ oz.saticilar|selectattr('bakiye', 'lt', 0)|list|length }} tanesinde açık bakiye</span></button>
+  </div>
+
+  <div class="cs-bar">
+    <div class="cs-seg" role="tablist">
+      <button type="button" role="tab" class="on" data-sekme="alici">Alıcılar <span>{{ oz.alicilar|length }}</span></button>
+      <button type="button" role="tab" data-sekme="satici">Satıcılar <span>{{ oz.saticilar|length }}</span></button>
+    </div>
+    <input type="search" class="cs-ara" placeholder="Firma adı ile ara…" aria-label="Firma ara">
+    <label class="cs-chk"><input type="checkbox" class="cs-acik"> Yalnızca açık bakiyeler</label>
+  </div>
+
+  {% for g, liste in (('alici', oz.alicilar), ('satici', oz.saticilar)) %}
+  <section class="cs-list" data-grup="{{ g }}" {{ 'hidden' if g == 'satici' }}>
+    {% if not liste %}<p class="cs-empty">Bu grupta kayıt yok.</p>{% endif %}
+    {% for cr in liste %}
+    {% set yon = 1 if g == 'alici' else -1 %}
+    <details class="cs-row" data-ad="{{ cr.ad|trkucuk }}" data-acik="{{ 1 if cr.bakiye != 0 else 0 }}">
+      <summary>
+        <span class="cs-name">{{ cr.ad }}<small>{% if cr.son_hareket %}Son hareket {{ cr.son_hareket.strftime('%d.%m.%Y') }}{% else %}Bu yıl hareket yok{% endif %}
+          {% if cr.tahsilat_odeme %} · {{ 'tahsilat' if g == 'alici' else 'ödeme' }} ₺ {{ cr.tahsilat_odeme|tl }}{% endif %}</small></span>
+        <span class="cs-bal">{{ durum(cr) }}<strong>₺ {{ (cr.bakiye|abs)|tl }}</strong></span>
+        <span class="cs-chev" aria-hidden="true"></span>
+      </summary>
+      <div class="cs-detail">
+        <table>
+          <thead><tr><th>Tarih</th><th>Açıklama</th><th class="num">Borç</th><th class="num">Alacak</th>
+            <th class="num">{{ 'Alacağınız' if g == 'alici' else 'Borcunuz' }}</th></tr></thead>
+          <tbody>
+          {% if cr.devir or cr.devir_bilinmiyor %}
+          <tr class="cs-devir"><td>—</td><td>Önceki dönemden devir{% if cr.devir_bilinmiyor %} (bilinmiyor){% endif %}</td><td></td><td></td>
+            <td class="num">{{ tutar(cr.devir * yon) }}</td></tr>
+          {% endif %}
+          {% for h in cr.hareketler %}
+          <tr>
+            <td class="cs-date">{{ h.tarih.strftime('%d.%m.%Y') if h.tarih }}</td>
+            <td><span class="cs-tur cs-tur-{{ h.sinif }}">{{ h.tur }}</span>
+              {{ h.aciklama }}{% if h.fis %} <span class="cs-fis">{{ h.fis }}</span>{% endif %}
+              <span class="cs-mob">· ₺ {{ (h.borc or h.alacak)|tl }}</span></td>
+            <td class="num">{{ h.borc|tl if h.borc }}</td>
+            <td class="num">{{ h.alacak|tl if h.alacak }}</td>
+            <td class="num">{{ tutar(h.bakiye * yon) }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endfor %}
+    <p class="cs-empty cs-yok" hidden>Aramanıza uyan firma yok.</p>
+  </section>
+  {% endfor %}
+  {% endif %}
+
+  <footer class="cs-foot">
+    <p>Bu sayfa muhasebe kayıtlarından hazırlanmıştır, bilgi amaçlıdır ve cari mutabakat yerine geçmez. Kayda geçmemiş fatura ve ödemeler görünmez. Farklılık görürseniz bize bildirin.</p>
+    <p class="cs-iletisim"><strong>{{ bu.get('unvan', '') }}</strong>
+      {% for t in bu.get('telefonlar', []) %} · {{ t }}{% endfor %}{% if bu.get('eposta') %} · {{ bu.eposta }}{% endif %}</p>
+  </footer>
+</div>
+<script>
+(function () {
+  var kok = document.currentScript.previousElementSibling;
+  function sekme(g) {
+    kok.querySelectorAll('.cs-seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.sekme === g); });
+    kok.querySelectorAll('.cs-list').forEach(function (l) { l.hidden = l.dataset.grup !== g; });
+  }
+  kok.querySelectorAll('[data-sekme]').forEach(function (b) { b.addEventListener('click', function () { sekme(b.dataset.sekme); }); });
+  var ara = kok.querySelector('.cs-ara'), acik = kok.querySelector('.cs-acik');
+  function suz() {
+    var q = (ara.value || '').toLocaleLowerCase('tr');
+    kok.querySelectorAll('.cs-list').forEach(function (l) {
+      var n = 0;
+      l.querySelectorAll('.cs-row').forEach(function (r) {
+        var gor = r.dataset.ad.indexOf(q) > -1 && (!acik.checked || r.dataset.acik === '1');
+        r.hidden = !gor; if (gor) n++;
+      });
+      var y = l.querySelector('.cs-yok'); if (y) y.hidden = n > 0 || !l.querySelector('.cs-row');
+    });
+  }
+  if (ara) { ara.addEventListener('input', suz); acik.addEventListener('change', suz); }
+})();
+</script>
