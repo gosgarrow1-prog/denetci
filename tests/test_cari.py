@@ -145,3 +145,75 @@ def test_ekstre_onay_kasesi_ve_dogrulama(app_client):  # noqa: F811
     # Kayıt değişirse eski kaşe görünmez
     cr = cari.Cari(kod, "x", "alici", devir=1, bakiye=1)
     assert cari.ekstre_ozeti(cr, None) != o.ozet
+
+
+def test_yaslandirma_ve_senet_avans_hesaplari():
+    ytd = [J("120.01", date(2026, 1, 1), 10_000, 0, "A", "Açılış", i=1),
+           J("120.01", date(2026, 1, 20), 20_000, 0, "A", "Satış", i=2),
+           J("120.01", date(2026, 3, 10), 30_000, 0, "A", "Satış", i=3),
+           J("120.01", date(2026, 3, 25), 0, 25_000, "A", "Tahsilat", i=4),
+           J("340.01", date(2026, 3, 5), 0, 8_000, "A", "Avans alındı", i=5),
+           J("159.01", date(2026, 3, 6), 4_000, 0, "S", "Avans verildi", i=6),
+           J("121.01", date(2026, 3, 7), 6_000, 0, "A", "Çek alındı", i=7)]
+    oz = cari.hesapla(Context("THP_VUK", date(2026, 3, 1), date(2026, 3, 31), None, [], ytd=ytd))
+    a = next(c for c in oz.alicilar if c.kod == "120.01")
+    # bakiye 35.000: 30.000 (10.03, 21 gün) + 5.000 (20.01, 70 gün)
+    assert a.bakiye == 35_000 and a.yas == [30_000, 0, 5_000, 0]
+    av = next(c for c in oz.alicilar if c.kod == "340.01")
+    assert av.tip == "Alınan avans" and av.yas is None and [h.tur for h in av.hareketler] == ["Avans"]
+    assert [c.kod for c in oz.alicilar] == ["120.01", "121.01", "340.01"]  # aynı firma: ana cari önce
+    vs = oz.saticilar[0]
+    assert vs.kod == "159.01" and vs.hareketler[0].tur == "Avans" and vs.bakiye == 4_000
+    eski = cari.Cari("120.02", "B", "alici", devir=50_000, bakiye=50_000)
+    assert cari.yaslandir(eski, date(2026, 6, 30)) == [0, 0, 0, 50_000]
+    assert oz.yas("alici") == [30_000, 0, 5_000, 0]
+
+
+def test_karsi_firma_mutabakat_ve_excel(app_client, monkeypatch):  # noqa: F811
+    from denetci import eposta, synthetic_luca
+    from denetci.config import data_dir
+    from denetci.importer.ingest import ingest
+    from denetci.models import CariMutabakat
+    gonderilen = []
+    monkeypatch.setattr(eposta, "gonder", lambda alici, konu, metin: gonderilen.append(konu) or True)
+    with db.SessionLocal() as s:
+        c = Client(unvan="Mutabakat Deneme Ltd.", buro_id=1)
+        s.add(c)
+        s.flush()
+        for path in synthetic_luca.generate(data_dir() / "syn4", hatali=False, mizan=True).values():
+            ingest(s, c, path.name, path.read_bytes(), None)
+        anahtar = cari.yeni_baglanti(s, c.id, "burak").anahtar
+        kod = cari.mukellef_ozeti(s, c).alicilar[0].kod
+        s.commit()
+    ex = app_client.get(f"/cari/{anahtar}/ekstre/{kod}").text
+    m = re.search(r"/mutabakat/([\w-]+)", ex)
+    assert m and "Karşı firmadan mutabakat" in ex
+    url = f"/mutabakat/{m.group(1)}"
+    sayfa = app_client.get(url)
+    assert sayfa.status_code == 200 and "Mutabakat yanıtınız" in sayfa.text and "Onayla ve kaşe bas" not in sayfa.text
+    assert app_client.post(url, data={"yanit": "degil", "ad": "Veli", "yon": "borcluyuz"}).status_code == 400  # tutar yok
+    r = app_client.post(url, data={"yanit": "degil", "ad": "Veli", "yon": "alacakliyiz", "tutar": "1.250,50",
+                                   "aciklama": "Son ödememiz yok"}, follow_redirects=False)
+    assert r.status_code == 303
+    with db.SessionLocal() as s:
+        k = s.query(CariMutabakat).filter(CariMutabakat.yanit.is_not(None)).one()
+        assert k.yanit == "degil" and k.karsi_bakiye == -125_050 and k.yanitlayan == "Veli"
+    assert "Yanıtınız alındı" in app_client.get(url).text
+    assert "Mutabık değil" in app_client.get(f"/cari/{anahtar}").text
+    assert gonderilen and "Mutabakat yanıtı" in gonderilen[0]
+    assert app_client.get("/mutabakat/yok").status_code == 404
+    x = app_client.get(f"/cari/{anahtar}/excel")
+    assert x.status_code == 200 and x.content[:2] == b"PK"
+    from openpyxl import load_workbook
+    import io
+    wb = load_workbook(io.BytesIO(x.content))
+    assert wb.sheetnames == ["Özet", "Hareketler"] and wb["Hareketler"].max_row > 1
+    assert app_client.get(f"/cari/{anahtar}/excel?kod=999").status_code == 404
+
+
+def test_eposta_ayarsiz_gonderilmez(monkeypatch):
+    from denetci import eposta
+    monkeypatch.delenv("DENETCI_SMTP_SUNUCU", raising=False)
+    assert eposta.gonder("buro@ornek.com", "k", "m") is False
+    monkeypatch.setenv("DENETCI_SMTP_SUNUCU", "smtp.ornek.com")
+    assert eposta.gonder("", "k", "m") is False

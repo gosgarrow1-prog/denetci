@@ -11,11 +11,33 @@
 </head>
 <body class="ex-page">
 {% macro bak(k) -%}{{ (k|abs)|tl }} {% if k > 0 %}B{% elif k < 0 %}A{% endif %}{%- endmacro %}
+{% if mut %}
+<div class="ex-mut-ust no-print">
+  <strong>{{ c.unvan }}</strong> size {{ oz.tarih.strftime('%d.%m.%Y') }} tarihli cari hesap ekstresini gönderdi.
+  Bakiyeyi kendi kayıtlarınızla karşılaştırıp <a href="#mutabakat">aşağıdan yanıtlayın</a>.
+  {% if mut.eskidi %}<div class="ex-mut-not">Size gönderildikten sonra kayıtlar güncellendi; aşağıda ekstrenin güncel hali var.</div>{% endif %}
+</div>
+{% endif %}
 <div class="ex-bar no-print">
 {% if not onay and onay_url %}<a class="btn secondary" href="#onay">Onayla (kaşe bas)</a>{% endif %}
   <button type="button" class="btn primary" onclick="window.print()">PDF olarak kaydet / Yazdır</button>
+  {% if excel_url %}<a class="btn secondary" href="{{ excel_url }}" download>Excel indir</a>{% endif %}
   <span class="muted small">Açılan pencerede hedef olarak "PDF olarak kaydet"i seçin; telefonda Paylaş → Yazdır → Paylaş ile PDF'i WhatsApp'tan gönderebilirsiniz.</span>
 </div>
+{% if mutabakat_url %}
+{% set mi = mutabakat_istek %}
+<div class="ex-mut-gonder no-print">
+  <div><strong>Karşı firmadan mutabakat isteyin</strong>
+    <p class="muted small">PDF'le birlikte bu bağlantıyı {{ cr.ad }} firmasına gönderin. Firma ekstreyi açıp “Mutabıkız” ya da “Mutabık değiliz, bizdeki bakiye …” diye yanıt verir; yanıt cari sayfanızda görünür. Bağlantı PDF'in altına da yazılır.</p>
+    {% if mi.yanit %}<p class="ex-mut-durum cs-mt-{{ mi.yanit }}">Yanıt geldi ({{ mi.yanit_at|yerel_tarih }}, {{ mi.yanitlayan }}): {{ 'Mutabıkız' if mi.yanit == 'mutabik' else 'Mutabık değiliz' }}</p>
+    {% elif mi.acilis_sayisi %}<p class="ex-mut-durum">Firma bağlantıyı açtı ({{ mi.son_acilis|yerel_tarih }}), henüz yanıt vermedi.</p>{% endif %}
+  </div>
+  <div class="ex-mut-btn">
+    <a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/?text={{ wa_mutabakat|urlencode }}">WhatsApp ile gönder</a>
+    <button type="button" class="btn secondary" onclick="navigator.clipboard && navigator.clipboard.writeText({{ mutabakat_url|tojson }}); this.textContent = 'Kopyalandı';">Bağlantıyı kopyala</button>
+  </div>
+</div>
+{% endif %}
 <article class="ex">
   <header class="ex-head">
     <div>
@@ -71,11 +93,59 @@
     <div class="ex-imza-alan">Kaşe / İmza</div>
   {% endif %}
   </div>
+  {% if mutabakat_url or mut %}
+  <div class="ex-mut-baski">
+    <strong>Mutabakat</strong> Bu bakiyeyi onaylıyor musunuz? Yanıtınızı (mutabıkız / mutabık değiliz) şu adresten verebilirsiniz:
+    <span>{{ mutabakat_url or (kok ~ mut.url) }}</span>
+  </div>
+  {% endif %}
   {% if onay %}
   <p class="ex-dogrula">Bu ekstre {{ onay.created_at|yerel_tarih }} tarihinde {{ onay.onaylayan }} tarafından elektronik olarak onaylanmıştır.
     Doğrulamak için: <strong>{{ dogrula_kok }}/{{ onay.kod }}</strong></p>
   {% endif %}
 </article>
+{% if mut %}{% set k = mut.kayit %}
+<section class="ex-onay no-print" id="mutabakat">
+  {% if k.yanit %}
+  <h2>Yanıtınız alındı</h2>
+  <p class="ex-mut-durum cs-mt-{{ k.yanit }}">{{ k.yanit_at|yerel_tarih }} · {{ k.yanitlayan }}:
+    {% if k.yanit == 'mutabik' %}<strong>Mutabıkız.</strong>{% else %}<strong>Mutabık değiliz.</strong> Bizdeki bakiye ₺ {{ (k.karsi_bakiye|abs)|tl }}{% if k.karsi_bakiye %} ({{ 'borçluyuz' if k.karsi_bakiye > 0 else 'alacaklıyız' }}){% endif %}.{% endif %}
+    {% if k.yanit_aciklama %}<br>Not: {{ k.yanit_aciklama }}{% endif %}</p>
+  <p class="muted small">Yanıtınız {{ c.unvan }} firmasına iletildi. Teşekkür ederiz.</p>
+  {% else %}
+  <h2>Mutabakat yanıtınız</h2>
+  <p class="muted small">{{ c.unvan }} kayıtlarına göre {{ oz.tarih.strftime('%d.%m.%Y') }} itibarıyla bakiye
+    <strong>{{ (cr.bakiye|abs)|tl }} TL</strong>{% if cr.bakiye > 0 %} (siz borçlusunuz){% elif cr.bakiye < 0 %} (siz alacaklısınız){% endif %}.</p>
+  <form method="post" action="{{ mut.url }}" class="ex-mut-form">
+    <div class="ex-mut-sec">
+      <label class="ex-mut-r"><input type="radio" name="yanit" value="mutabik" required> <span><strong>Mutabıkız</strong><small>Bakiye kayıtlarımızla aynı.</small></span></label>
+      <label class="ex-mut-r"><input type="radio" name="yanit" value="degil"> <span><strong>Mutabık değiliz</strong><small>Bizdeki bakiye farklı.</small></span></label>
+    </div>
+    <div class="ex-mut-fark" hidden>
+      <label>Sizin kayıtlarınızdaki bakiye (TL) <input name="tutar" inputmode="decimal" placeholder="Örn. 12.500,00"></label>
+      <label>Yön <select name="yon">
+        <option value="borcluyuz">Size borçluyuz</option>
+        <option value="alacakliyiz">Sizden alacaklıyız</option>
+        <option value="sifir">Bakiye yok (hesap kapalı)</option></select></label>
+    </div>
+    <div class="ex-onay-alan">
+      <label>Ad soyad <input name="ad" required maxlength="128" autocomplete="name"></label>
+      <label>Açıklama (isteğe bağlı) <input name="aciklama" maxlength="1000" placeholder="Örn. 15.11 tarihli ödememiz görünmüyor"></label>
+    </div>
+    <button class="btn primary">Yanıtı gönder</button>
+  </form>
+  <script>
+  (function () {
+    var f = document.querySelector('.ex-mut-form'), fark = f.querySelector('.ex-mut-fark');
+    f.querySelectorAll('input[name=yanit]').forEach(function (r) {
+      r.addEventListener('change', function () { fark.hidden = f.yanit.value !== 'degil'; f.tutar.required = f.yanit.value === 'degil' && f.yon.value !== 'sifir'; });
+    });
+    f.yon.addEventListener('change', function () { f.tutar.required = f.yon.value !== 'sifir'; });
+  })();
+  </script>
+  {% endif %}
+</section>
+{% endif %}
 {% if not onay and onay_url %}
   <form class="ex-onay no-print" id="onay" method="post" action="{{ onay_url }}">
     <h2>Ekstreyi onaylayın</h2>

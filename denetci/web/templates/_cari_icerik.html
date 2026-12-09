@@ -1,5 +1,7 @@
 {#- Mükellefe gönderilen cari sayfasının içeriği. Hem paylaşılan sayfada hem uygulamadaki önizlemede kullanılır.
-    Gerekenler: oz (cari.CariOzet), c (mükellef), bu (büro bilgileri), logo_url (veya boş). -#}
+    Gerekenler: oz (cari.CariOzet), c (mükellef), bu (büro bilgileri), logo_url (veya boş).
+    İsteğe bağlı: ekstre_kok, bildir_url, bildirilen, excel_url, mutabakat ({hesap_kodu: CariMutabakat}). -#}
+{% set YAS = ('0–30 gün', '31–60 gün', '61–90 gün', '90+ gün') %}
 {% macro tutar(k) -%}{{ '−' if k < 0 }}{{ (k|abs)|tl }}{%- endmacro %}
 {% macro durum(cr) -%}
 {% set b = cr.bakiye if cr.grup == 'alici' else -cr.bakiye %}
@@ -26,10 +28,12 @@
   <div class="cs-tiles">
     <button type="button" class="cs-tile cs-t-al" data-sekme="alici">
       <span class="cs-tl">Müşterilerinizden alacağınız</span><span class="cs-tv">₺ {{ al|tl }}</span>
-      <span class="cs-ts">{{ oz.alicilar|length }} alıcı · {{ oz.alicilar|selectattr('bakiye', 'gt', 0)|list|length }} tanesinde açık bakiye</span></button>
+      <span class="cs-ts">{{ oz.alicilar|length }} hesap · {{ oz.alicilar|selectattr('bakiye', 'gt', 0)|list|length }} tanesinde açık bakiye</span>
+      {% if oz.yas('alici')[3] %}<span class="cs-tw">90 günü geçen ₺ {{ oz.yas('alici')[3]|tl }}</span>{% endif %}</button>
     <button type="button" class="cs-tile cs-t-bo" data-sekme="satici">
       <span class="cs-tl">Tedarikçilerinize borcunuz</span><span class="cs-tv">₺ {{ (-bo)|tl }}</span>
-      <span class="cs-ts">{{ oz.saticilar|length }} satıcı · {{ oz.saticilar|selectattr('bakiye', 'lt', 0)|list|length }} tanesinde açık bakiye</span></button>
+      <span class="cs-ts">{{ oz.saticilar|length }} hesap · {{ oz.saticilar|selectattr('bakiye', 'lt', 0)|list|length }} tanesinde açık bakiye</span>
+      {% if oz.yas('satici')[3] %}<span class="cs-tw">90 günü geçen ₺ {{ oz.yas('satici')[3]|tl }}</span>{% endif %}</button>
   </div>
 
   <div class="cs-bar">
@@ -39,16 +43,36 @@
     </div>
     <input type="search" class="cs-ara" placeholder="Firma adı ile ara…" aria-label="Firma ara">
     <label class="cs-chk"><input type="checkbox" class="cs-acik"> Yalnızca açık bakiyeler</label>
+    {% if excel_url %}<a class="cs-excel" href="{{ excel_url }}" download>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+      Excel indir</a>{% endif %}
   </div>
 
   {% for g, liste in (('alici', oz.alicilar), ('satici', oz.saticilar)) %}
   <section class="cs-list" data-grup="{{ g }}" {{ 'hidden' if g == 'satici' }}>
     {% if not liste %}<p class="cs-empty">Bu grupta kayıt yok.</p>{% endif %}
+    {% set yas = oz.yas(g) %}{% set yt = yas|sum %}
+    {% if yt %}
+    <div class="cs-yas">
+      <div class="cs-yas-h"><strong>{{ 'Açık alacaklarınızın yaşı' if g == 'alici' else 'Açık borçlarınızın yaşı' }}</strong>
+        <span>fatura tarihinden bugüne, en eski fatura önce kapanmış sayılır</span></div>
+      <div class="cs-yas-bar" role="img" aria-label="{% for i in range(4) %}{{ YAS[i] }} ₺ {{ yas[i]|tl }}{{ ', ' if not loop.last }}{% endfor %}">
+        {% for i in range(4) %}{% if yas[i] %}<span class="cs-y{{ i }}" style="width:{{ (yas[i] * 100 / yt)|round(2) }}%"></span>{% endif %}{% endfor %}</div>
+      <div class="cs-yas-l">
+        {% for i in range(4) %}<div class="cs-y{{ i }}"><i></i><span>{{ YAS[i] }}</span><b>₺ {{ yas[i]|tl }}</b></div>{% endfor %}
+      </div>
+      {% if yas[3] %}<p class="cs-yas-uyari">{{ oz.gecikmis_sayisi(g) }} firmada 90 günü geçmiş {{ 'alacak' if g == 'alici' else 'borç' }} var: ₺ {{ yas[3]|tl }}.
+        {{ 'Tahsilatı hızlandırmanız veya teminat istemeniz faydalı olabilir.' if g == 'alici' else 'Ödeme planınızı gözden geçirin.' }}</p>{% endif %}
+    </div>
+    {% endif %}
     {% for cr in liste %}
     {% set yon = 1 if g == 'alici' else -1 %}
+    {% set mt = mutabakat.get(cr.kod) if mutabakat else None %}
     <details class="cs-row" data-ad="{{ cr.ad|trkucuk }}" data-acik="{{ 1 if cr.bakiye != 0 else 0 }}">
       <summary>
-        <span class="cs-name">{{ cr.ad }}<small>{% if cr.son_hareket %}Son hareket {{ cr.son_hareket.strftime('%d.%m.%Y') }}{% else %}Bu yıl hareket yok{% endif %}
+        <span class="cs-name"><span class="cs-ad">{{ cr.ad }}{% if cr.tip %} <em class="cs-tip">{{ cr.tip }}</em>{% endif %}
+          {% if cr.gecikmis %}<em class="cs-gec" title="Bakiyenin 90 günden eski faturalara ait kısmı">90+ gün ₺ {{ cr.gecikmis|tl }}</em>{% endif %}
+          {% if mt %}<em class="cs-mt cs-mt-{{ mt.yanit }}">{{ 'Mutabık' if mt.yanit == 'mutabik' else 'Mutabık değil' }}</em>{% endif %}</span><small>{% if cr.son_hareket %}Son hareket {{ cr.son_hareket.strftime('%d.%m.%Y') }}{% else %}Bu yıl hareket yok{% endif %}
           {% if cr.tahsilat_odeme %} · {{ 'tahsilat' if g == 'alici' else 'ödeme' }} ₺ {{ cr.tahsilat_odeme|tl }}{% endif %}</small></span>
         <span class="cs-bal">{{ durum(cr) }}<strong>₺ {{ (cr.bakiye|abs)|tl }}</strong></span>
         <span class="cs-chev" aria-hidden="true"></span>
@@ -59,6 +83,16 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M12 12v6"/><path d="M9 15l3 3 3-3"/></svg>
           Ekstre (PDF) · firmaya gönder</a>{% endif %}
         {% if ekstre_kok or bildir_url %}</div>{% endif %}
+        {% if mt %}
+        <div class="cs-mtk cs-mt-{{ mt.yanit }}">
+          <strong>{{ mt.cari_ad }} {{ mt.yanit_at|yerel_tarih }} tarihinde yanıt verdi:
+            {{ 'Mutabıkız.' if mt.yanit == 'mutabik' else 'Mutabık değiliz.' }}</strong>
+          {% if mt.yanit == 'degil' %}<span>Onların kayıtlarında bakiye ₺ {{ (mt.karsi_bakiye|abs)|tl }}{% if mt.karsi_bakiye %} ({{ 'size borçlu' if mt.karsi_bakiye > 0 else 'sizden alacaklı' }}){% endif %},
+            sizin kayıtlarınızda ₺ {{ (mt.bakiye|abs)|tl }}. Fark ₺ {{ ((mt.bakiye - mt.karsi_bakiye)|abs)|tl }}.</span>{% endif %}
+          {% if mt.yanit_aciklama %}<span>Not: “{{ mt.yanit_aciklama }}”</span>{% endif %}
+          <span class="muted">{{ mt.yanitlayan }} · {{ mt.kayit_tarihi.strftime('%d.%m.%Y') if mt.kayit_tarihi }} tarihli ekstre için{% if mt.bakiye != cr.bakiye %} (o tarihten sonra bakiye değişti){% endif %}</span>
+        </div>
+        {% endif %}
         <table>
           <thead><tr><th>Tarih</th><th>Açıklama</th><th class="num">Tutar</th>
             <th class="num">{{ 'Alacağınız' if g == 'alici' else 'Borcunuz' }}</th>{% if bildir_url %}<th class="cs-bcol"><span class="sr">Bildir</span></th>{% endif %}</tr></thead>
@@ -84,7 +118,7 @@
           {% endfor %}
           </tbody>
         </table>
-        <p class="cs-isaret">{% if g == 'alici' %}<b class="cs-arti">+</b> satış faturası (alacağınızı artırır) · <b class="cs-eksi">−</b> tahsilat veya iade (alacağınızı azaltır){% else %}<b class="cs-arti">+</b> alış faturası (borcunuzu artırır) · <b class="cs-eksi">−</b> ödeme veya iade (borcunuzu azaltır){% endif %}</p>
+        <p class="cs-isaret">{% if cr.ana == '340' %}<b class="cs-eksi">−</b> müşteriden alınan avans (size borç doğurur) · <b class="cs-arti">+</b> avansın faturaya mahsubu{% elif cr.ana == '159' %}<b class="cs-eksi">−</b> tedarikçiye verilen avans (sizin alacağınız) · <b class="cs-arti">+</b> avansın faturaya mahsubu{% elif cr.ana == '121' %}<b class="cs-arti">+</b> müşteriden alınan senet · <b class="cs-eksi">−</b> senedin tahsili veya cirosu{% elif cr.ana == '321' %}<b class="cs-arti">+</b> tedarikçiye verilen senet · <b class="cs-eksi">−</b> senedin ödenmesi{% elif g == 'alici' %}<b class="cs-arti">+</b> satış faturası (alacağınızı artırır) · <b class="cs-eksi">−</b> tahsilat veya iade (alacağınızı azaltır){% else %}<b class="cs-arti">+</b> alış faturası (borcunuzu artırır) · <b class="cs-eksi">−</b> ödeme veya iade (borcunuzu azaltır){% endif %}</p>
       </div>
     </details>
     {% endfor %}

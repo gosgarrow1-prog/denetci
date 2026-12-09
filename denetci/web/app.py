@@ -36,7 +36,7 @@ from ..importer.tables import UnsupportedFile
 from ..importer.ingest import find_or_create_period, ingest, peek
 from ..importer.beyanname import donem_adi as beyan_donem_adi
 from ..importer.firma import en_iyi as firma_en_iyi, eslesir as firma_eslesir
-from .. import beyannameler, buro
+from .. import beyannameler, buro, eposta
 from ..analyses import build as build_analyses, kdv_amounts
 from ..gecici import ALANLAR as GV_ALANLAR, AYLAR_DONEM as GV_DONEM_ADI, MALIYET_YONTEMLERI as GV_MALIYET, hesapla as gv_hesapla
 from ..parametreler import GECICI_VERGI
@@ -1120,6 +1120,10 @@ def create_app() -> FastAPI:
         v["ekstre_kok"] = f"/mukellef/{c.id}/cari/ekstre"
         v["bildirimler"] = cari.bildirimler(s, c.id)
         v["bildirilen"] = cari.bildirilmis(s, c.id)
+        v["mutabakatlar"] = cari.mutabakatlar(s, c.id)
+        v["mutabakat"] = cari.son_mutabakatlar(s, c.id)
+        v["excel_url"] = f"/mukellef/{c.id}/cari/excel"
+        v["eposta_ayarli"] = eposta.ayarli()
         if v["bag"]:
             v["url"] = _cari_url(request, v["bag"].anahtar)
             v["wa_metin"] = (f"Merhaba, {c.unvan} cari hesap durumunuzu (alıcı ve satıcı bakiyeleri, tahsilat ve ödemeler) "
@@ -1162,6 +1166,7 @@ def create_app() -> FastAPI:
         bu = buro.bilgiler(c.buro_id)
         ctx = {"request": request, "c": c, "oz": cari.mukellef_ozeti(s, c), "bu": bu, "ekstre_kok": f"/cari/{anahtar}/ekstre",
                "bildir_url": f"/cari/{anahtar}/bildir", "bildirilen": cari.bildirilmis(s, c.id),
+               "mutabakat": cari.son_mutabakatlar(s, c.id), "excel_url": f"/cari/{anahtar}/excel",
                "logo_url": f"/cari/{anahtar}/logo.png" if bu["logolar"]["acik"] else ""}
         s.commit()
         return templates.TemplateResponse(request, "cari_paylasim.html", ctx,
@@ -1182,6 +1187,10 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "Bildirim alınamadı")
         audit(s, None, "cari_bildirim", client_id=c.id, detail=f"bildirim={b.id}")
         s.commit()
+        kayit = f"{b.tarih:%d.%m.%Y} · {b.aciklama or ''} · {((b.borc or b.alacak or 0) / 100):,.2f} TL" if b.tarih else "Eksik kayıt"
+        _buro_eposta(request, c, f"Cari bildirimi: {c.unvan} · {b.cari_ad}",
+                     f"{c.unvan} cari sayfasından bir kayıt bildirdi.\n\nCari: {b.cari_ad} ({b.hesap_kodu})\nKayıt: {kayit}\n"
+                     f"Mesaj: {b.mesaj}\nGönderen: {b.gonderen or '-'}\n\nBildirimler: {{kok}}/mukellef/{c.id}/cari#bildirimler")
         return {"ok": True}
 
     @app.post("/mukellef/{cid}/cari/bildirim/{bid}")
@@ -1198,26 +1207,46 @@ def create_app() -> FastAPI:
         audit(s, user, "cari_bildirim_" + b.durum, client_id=cid, detail=f"bildirim={b.id}")
         return _redirect(s, f"/mukellef/{cid}/cari#bildirimler")
 
+    def _kok(request):
+        return str(request.base_url).rstrip("/")
+
+    def _buro_eposta(request, c, konu, metin):
+        """Büronun e-posta adresine arka planda bildirim (ayar yoksa sessizce geçer)."""
+        eposta.gonder(buro.bilgiler(c.buro_id).get("eposta"), konu, metin.replace("{kok}", _kok(request)))
+
     def _ekstre_cari(s, c, kod):
         from .. import cari
         oz = cari.mukellef_ozeti(s, c)
-        cr = next((x for x in oz.alicilar + oz.saticilar if x.kod == kod), None) or _404()
+        cr = oz.bul(kod) or _404()
         return oz, cr
 
-    def _ekstre(request, s, c, kod, anahtar=None):
+    _GIZLI = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}
+
+    def _ekstre(request, s, c, kod, anahtar=None, mut=None):
+        """anahtar: mükellefin bağlantısıyla açıldı (onay ve mutabakat isteği yapılabilir).
+        mut: karşı firmanın mutabakat bağlantısıyla açıldı (yanıt formu)."""
         from .. import cari
         oz, cr = _ekstre_cari(s, c, kod)
         ilk = cr.hareketler[0].tarih if cr.hareketler else None
         bas = ilk.replace(month=1, day=1) if ilk and ilk.year == oz.tarih.year else ilk
         onay = cari.onay_bul(s, c.id, cr.kod, cari.ekstre_ozeti(cr, oz.tarih))
-        eski = None if onay else cari.son_onay(s, c.id, cr.kod)
+        eski = None if onay or mut else cari.son_onay(s, c.id, cr.kod)
         ctx = {"request": request, "c": c, "oz": oz, "cr": cr, "bas": bas, "bugun": _today(), "onay": onay, "eski_onay": eski,
                "onay_url": f"/cari/{anahtar}/ekstre/{cr.kod}/onay" if anahtar else None,
-               "dogrula_kok": str(request.base_url).rstrip("/") + "/dogrula",
+               "dogrula_kok": _kok(request) + "/dogrula", "kok": _kok(request), "mut": mut,
                "toplam_borc": sum(h.borc for h in cr.hareketler), "toplam_alacak": sum(h.alacak for h in cr.hareketler)}
-        return templates.TemplateResponse(request, "cari_ekstre.html", ctx,
-                                          headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
-                                                   "Referrer-Policy": "no-referrer"})
+        if anahtar:
+            m = cari.mutabakat_al(s, c.id, cr, oz.tarih)
+            ctx["mutabakat_url"] = f"{_kok(request)}/mutabakat/{m.anahtar}"
+            ctx["mutabakat_istek"] = m
+            ctx["excel_url"] = f"/cari/{anahtar}/excel?kod={quote(cr.kod)}"
+            ctx["wa_mutabakat"] = (f"Sayın {cr.ad}, {oz.tarih:%d.%m.%Y} tarihli cari hesap ekstremiz ektedir. "
+                                   f"Bakiyeyi onaylıyorsanız ya da farklılık varsa aşağıdaki bağlantıdan bildirebilirsiniz:\n"
+                                   f"{ctx['mutabakat_url']}\n{c.unvan}")
+            s.commit()
+        elif mut is None:
+            ctx["excel_url"] = f"/mukellef/{c.id}/cari/excel?kod={quote(cr.kod)}"
+        return templates.TemplateResponse(request, "cari_ekstre.html", ctx, headers=_GIZLI)
 
     @app.get("/cari/{anahtar}/ekstre/{kod}", response_class=HTMLResponse)
     def cari_ekstre(anahtar: str, kod: str, request: Request, s=Depends(get_session)):
@@ -1240,6 +1269,9 @@ def create_app() -> FastAPI:
         if o is None:
             raise HTTPException(400, "Ad soyad gerekli")
         audit(s, None, "cari_onay", client_id=c.id, detail=f"onay={o.id} kod={o.kod}")
+        _buro_eposta(request, c, f"Ekstre onaylandı: {c.unvan} · {cr.ad}",
+                     f"{c.unvan}, {cr.ad} cari ekstresini onayladı.\nOnaylayan: {o.onaylayan}"
+                     f"{' (' + o.gorev + ')' if o.gorev else ''}\nDoğrulama kodu: {o.kod}\n\n{{kok}}/dogrula/{o.kod}")
         return _redirect(s, f"/cari/{anahtar}/ekstre/{quote(kod)}")
 
     @app.get("/dogrula/{kod}", response_class=HTMLResponse)
@@ -1256,6 +1288,74 @@ def create_app() -> FastAPI:
     def cari_ekstre_ic(cid: int, kod: str, request: Request, user=Depends(current_user), s=Depends(get_session)):
         c = s.get(Client, cid) or _404()
         return _ekstre(request, s, c, kod)
+
+    def _excel_yanit(oz, c, kod):
+        from ..cari_excel import excel
+        if kod and not oz.bul(kod):
+            _404()
+        ad = "cari-ekstre" if kod else "cari-durum"
+        return Response(excel(oz, c.unvan, kod or None),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={**_GIZLI, "Content-Disposition": f'attachment; filename="{ad}-{_today():%Y%m%d}.xlsx"'})
+
+    @app.get("/cari/{anahtar}/excel")
+    def cari_excel(anahtar: str, s=Depends(get_session), kod: str = ""):
+        from .. import cari
+        bag = cari.bul(s, anahtar) or _404()
+        c = s.get(Client, bag.client_id) or _404()
+        return _excel_yanit(cari.mukellef_ozeti(s, c), c, kod)
+
+    @app.get("/mukellef/{cid}/cari/excel")
+    def cari_excel_ic(cid: int, user=Depends(current_user), s=Depends(get_session), kod: str = ""):
+        from .. import cari
+        c = s.get(Client, cid) or _404()
+        return _excel_yanit(cari.mukellef_ozeti(s, c), c, kod)
+
+    def _mutabakat_ac(s, anahtar):
+        """Mutabakat bağlantısı -> (kayıt, mükellef, güncel ekstrenin kaydı). Kayıtlar değiştiyse güncel kayıt yenidir."""
+        from .. import cari
+        m = cari.mutabakat_bul(s, anahtar) or _404()
+        c = s.get(Client, m.client_id) or _404()
+        oz = cari.mukellef_ozeti(s, c)
+        cr = oz.bul(m.hesap_kodu) or _404()
+        guncel = m if m.ozet == cari.ekstre_ozeti(cr, oz.tarih) else cari.mutabakat_al(s, c.id, cr, oz.tarih)
+        return m, c, guncel
+
+    @app.get("/mutabakat/{anahtar}", response_class=HTMLResponse)
+    def cari_mutabakat(anahtar: str, request: Request, s=Depends(get_session)):
+        """Karşı firmanın (mükellefin müşterisi/tedarikçisi) giriş yapmadan açtığı ekstre ve mutabakat formu."""
+        m, c, guncel = _mutabakat_ac(s, anahtar)
+        guncel.acilis_sayisi = (guncel.acilis_sayisi or 0) + 1
+        guncel.son_acilis = _now()
+        s.commit()
+        return _ekstre(request, s, c, m.hesap_kodu, mut={"kayit": guncel, "eskidi": guncel is not m,
+                                                         "url": f"/mutabakat/{anahtar}"})
+
+    @app.post("/mutabakat/{anahtar}")
+    async def cari_mutabakat_yanit(anahtar: str, request: Request, s=Depends(get_session)):
+        from .. import cari
+        m, c, guncel = _mutabakat_ac(s, anahtar)
+        form = await request.form()
+        try:
+            tutar = parse_amount(str(form.get("tutar") or "0")) or 0
+        except (ParseError, ValueError, TypeError):
+            tutar = 0
+        if not guncel.yanit:
+            if not cari.mutabakat_yanitla(guncel, str(form.get("yanit") or ""), tutar, str(form.get("yon") or ""),
+                                          str(form.get("ad") or ""), str(form.get("aciklama") or "")):
+                raise HTTPException(400, "Yanıt eksik: ad soyad ve (mutabık değilseniz) bakiye gerekli")
+            audit(s, None, "cari_mutabakat_" + guncel.yanit, client_id=c.id, detail=f"mutabakat={guncel.id}")
+            s.commit()
+            if guncel.yanit == "mutabik":
+                sonuc = "MUTABIKIZ dedi."
+            else:
+                sonuc = (f"MUTABIK DEĞİLİZ dedi. Onların kayıtlarındaki bakiye: {abs(guncel.karsi_bakiye) / 100:,.2f} TL"
+                         f" (bizdeki {abs(guncel.bakiye) / 100:,.2f} TL).")
+            _buro_eposta(request, c, f"Mutabakat yanıtı: {c.unvan} · {guncel.cari_ad}",
+                         f"{guncel.cari_ad}, {c.unvan} ile {guncel.kayit_tarihi:%d.%m.%Y} tarihli cari ekstre için {sonuc}\n"
+                         f"Yanıtlayan: {guncel.yanitlayan}\nAçıklama: {guncel.yanit_aciklama or '-'}\n\n"
+                         f"{{kok}}/mukellef/{c.id}/cari#mutabakat")
+        return _redirect(s, f"/mutabakat/{anahtar}")
 
     @app.get("/cari/{anahtar}/logo.png")
     def cari_logo(anahtar: str, s=Depends(get_session)):

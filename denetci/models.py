@@ -407,3 +407,26 @@ class CariOnay(Base):
     gorev: Mapped[str | None] = mapped_column(String(128))
     kod: Mapped[str] = mapped_column(String(16), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class CariMutabakat(Base):
+    """Mükellefin bir ekstresi için karşı firmadan (müşteri/tedarikçi) istenen mutabakat ve yanıtı.
+    Bağlantı (anahtar) giriş gerektirmez; ekstrenin o anki içeriğine (özet) bağlıdır."""
+
+    __tablename__ = "cari_mutabakatlar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    hesap_kodu: Mapped[str] = mapped_column(String(64))
+    cari_ad: Mapped[str | None] = mapped_column(String(256))
+    ozet: Mapped[str] = mapped_column(String(64))
+    bakiye: Mapped[int] = mapped_column(Integer)  # mükellefin kayıtlarındaki bakiye (borç +)
+    kayit_tarihi: Mapped[date | None] = mapped_column(Date, nullable=True)
+    anahtar: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    acilis_sayisi: Mapped[int] = mapped_column(Integer, default=0)
+    son_acilis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    yanit: Mapped[str | None] = mapped_column(String(16))  # mutabik / degil
+    karsi_bakiye: Mapped[int | None] = mapped_column(Integer)  # karşı firmanın bildirdiği, mükellef yönünde (borç +)
+    yanitlayan: Mapped[str | None] = mapped_column(String(128))
+    yanit_aciklama: Mapped[str | None] = mapped_column(Text)
+    yanit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

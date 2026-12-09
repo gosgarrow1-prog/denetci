@@ -6,7 +6,7 @@
 <div class="page-head">
   <span class="ph-ic">{{ icon('users', 24) }}</span>
   <div class="ph-text"><h1>Mükellefe Cari Sayfası</h1>
-    <p>{{ c.unvan }} için alıcı (120) ve satıcı (320) bakiyelerini, tahsilat ve ödeme hareketlerini gösteren bir sayfa. Bağlantıyı WhatsApp veya e-posta ile mükellefe gönderin; giriş yapmadan açılır, yalnızca bu mükellefin carilerini gösterir. Yeni dosya yükledikçe sayfa kendiliğinden güncellenir.</p></div>
+    <p>{{ c.unvan }} için alıcı ve satıcı bakiyelerini (120, 320; varsa senet 121/321 ve avans 340/159), alacak yaşlarını, tahsilat ve ödeme hareketlerini gösteren bir sayfa. Bağlantıyı WhatsApp veya e-posta ile mükellefe gönderin; giriş yapmadan açılır, yalnızca bu mükellefin carilerini gösterir. Yeni dosya yükledikçe sayfa kendiliğinden güncellenir.</p></div>
 </div>
 {{ flash_list(flash) }}
 
@@ -57,6 +57,29 @@
         {% if b.durum == 'acik' %}<button class="btn sm">{{ icon('check', 16) }}Çözüldü</button>
         {% else %}<input type="hidden" name="islem" value="ac"><button class="btn sm secondary">Yeniden aç</button>{% endif %}</form>
       {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+  <p class="muted small">{% if eposta_ayarli %}Yeni bildirim, mutabakat yanıtı ve ekstre onayı büro e-posta adresine ({{ bu.get('eposta') or 'Büro bilgilerinde e-posta yok' }}) gönderilir.{% else %}E-posta bildirimi kapalı: sunucuda gönderici e-posta hesabı tanımlı değil.{% endif %}</p>
+</section>
+
+<section class="block" id="mutabakat">
+  <div class="block-head"><h2>Karşı firmalardan gelen mutabakat yanıtları</h2>
+    <span class="muted">{{ mutabakatlar|selectattr('yanit', 'eq', 'degil')|list|length }} mutabık değil</span></div>
+  {% if not mutabakatlar %}
+  <p class="muted">Henüz yanıt yok. Mükellef bir firmanın ekstresini açıp “Karşı firmadan mutabakat isteyin” bağlantısını o firmaya gönderdiğinde, firmanın “Mutabıkız / Mutabık değiliz” yanıtı burada görünür.</p>
+  {% else %}
+  <div class="cs-bl">
+  {% for m in mutabakatlar %}
+    <div class="cs-bl-i {{ 'acik' if m.yanit == 'degil' else 'cozuldu' }}">
+      <div>
+        <strong>{{ m.cari_ad or m.hesap_kodu }}</strong> <span class="cs-mt cs-mt-{{ m.yanit }}">{{ 'Mutabık' if m.yanit == 'mutabik' else 'Mutabık değil' }}</span>
+        <div class="muted small">{{ m.kayit_tarihi.strftime('%d.%m.%Y') if m.kayit_tarihi }} tarihli ekstre · bizdeki bakiye ₺ {{ (m.bakiye|abs)|tl }}
+          {% if m.yanit == 'degil' %} · onlardaki ₺ {{ (m.karsi_bakiye|abs)|tl }} · fark ₺ {{ ((m.bakiye - m.karsi_bakiye)|abs)|tl }}{% endif %}</div>
+        {% if m.yanit_aciklama %}<p class="cs-bl-m">{{ m.yanit_aciklama }}</p>{% endif %}
+        <div class="muted small">{{ m.yanit_at|yerel_tarih }} · {{ m.yanitlayan }}</div>
+      </div>
     </div>
   {% endfor %}
   </div>

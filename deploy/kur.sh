@@ -47,6 +47,8 @@ WorkingDirectory=$UYG
 EnvironmentFile=/etc/denetci.env
 # Mevzuat asistanının API anahtarı (deploy/yz-anahtar.sh yazar; kurulum bu dosyaya dokunmaz)
 EnvironmentFile=-/etc/denetci-yz.env
+# Büroya e-posta bildirimi için gönderici hesap (deploy/eposta.sh yazar)
+EnvironmentFile=-/etc/denetci-eposta.env
 ExecStart=$UYG/.venv/bin/python -m denetci calistir --port 8000
 Restart=always
 NoNewPrivileges=true

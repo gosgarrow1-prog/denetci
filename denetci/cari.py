@@ -1,4 +1,5 @@
-"""Mükellefe gönderilen cari bakiye sayfası: alıcılar (120) ve satıcılar (320) için bakiye ve hareket dökümü.
+"""Mükellefe gönderilen cari bakiye sayfası: alıcılar (120, 121, 340) ve satıcılar (320, 321, 159) için bakiye ve
+hareket dökümü, alacak/borç yaşlandırması ve karşı firmayla mutabakat.
 
 Veri, mükellefin en son yüklenen döneminden alınır (yeni dosya yüklenince sayfa kendiliğinden güncellenir).
 Her cari (alt hesap) için kaynak sırası:
@@ -15,10 +16,15 @@ from datetime import date
 
 from sqlalchemy import select
 
-from .models import CariBaglanti, CariBildirim, CariOnay, Period
+from .models import CariBaglanti, CariBildirim, CariMutabakat, CariOnay, Period
 
-TUR_SINIF = {"Tahsilat": "tahsilat", "Satış": "satis", "Ödeme": "odeme", "Alış": "alis", "İade": "iade", "Devir": "devir"}
+TUR_SINIF = {"Tahsilat": "tahsilat", "Satış": "satis", "Ödeme": "odeme", "Alış": "alis", "İade": "iade", "Devir": "devir",
+             "Senet": "senet", "Avans": "avans", "Mahsup": "mahsup"}
 GRUPLAR = {"alici": ("120", "Alıcılar"), "satici": ("320", "Satıcılar")}
+# Ana hesap -> (grup, kısa ad). Alıcı tarafı: müşterilerle ilgili hesaplar; satıcı tarafı: tedarikçilerle ilgili.
+HESAPLAR = {"120": ("alici", ""), "121": ("alici", "Alacak senedi"), "340": ("alici", "Alınan avans"),
+            "320": ("satici", ""), "321": ("satici", "Borç senedi"), "159": ("satici", "Verilen avans")}
+YAS_DILIMLERI = ("0–30 gün", "31–60 gün", "61–90 gün", "90+ gün")
 
 
 @dataclass
@@ -45,6 +51,20 @@ class Cari:
     devir_bilinmiyor: bool = False
     hareketler: list = field(default_factory=list)
     bakiye: int = 0
+    yas: list | None = None  # açık bakiyenin fatura tarihine göre dağılımı (YAS_DILIMLERI); yalnızca 120/320
+
+    @property
+    def ana(self) -> str:
+        return self.kod[:3]
+
+    @property
+    def tip(self) -> str:
+        """Ana hesabın kısa adı (120/320 için boş)."""
+        return HESAPLAR.get(self.ana, ("", ""))[1]
+
+    @property
+    def gecikmis(self) -> int:
+        return self.yas[3] if self.yas else 0
 
     @property
     def tahsilat_odeme(self) -> int:
@@ -72,28 +92,83 @@ class CariOzet:
     def bos(self) -> bool:
         return not self.alicilar and not self.saticilar
 
+    def yas(self, grup: str) -> list:
+        """Gruptaki tüm carilerin yaş dilimleri toplamı."""
+        out = [0, 0, 0, 0]
+        for c in (self.alicilar if grup == "alici" else self.saticilar):
+            for i, v in enumerate(c.yas or ()):
+                out[i] += v
+        return out
+
+    def gecikmis_sayisi(self, grup: str) -> int:
+        return sum(1 for c in (self.alicilar if grup == "alici" else self.saticilar) if c.gecikmis)
+
+    def bul(self, kod: str):
+        return next((x for x in self.alicilar + self.saticilar if x.kod == kod), None)
+
 
 def _grup(kod: str):
-    for g, (ana, _) in GRUPLAR.items():
-        if kod.startswith(ana) and len(kod) > len(ana):
-            return g
+    """Cari alt hesabının grubu (alici/satici); ana hesabın kendisi veya başka hesaplar için None."""
+    ana = kod[:3]
+    if ana in HESAPLAR and len(kod) > 3:
+        return HESAPLAR[ana][0]
     return None
 
 
-def _tur(grup: str, borc: int, alacak: int, aciklama: str, fis_tipi: str | None) -> str:
+def _tur(grup: str, borc: int, alacak: int, aciklama: str, fis_tipi: str | None, ana: str = "") -> str:
     metin = f"{aciklama or ''} {fis_tipi or ''}".lower().replace("İ", "i").replace("I", "ı")
     if "açılış" in metin or "acilis" in metin or "devir" in metin:
         return "Devir"
     if "iade" in metin:
         return "İade"
+    b = borc > alacak
+    if ana == "121":
+        return "Senet" if b else "Tahsilat"
+    if ana == "321":
+        return "Ödeme" if b else "Senet"
+    if ana == "340":
+        return "Mahsup" if b else "Avans"
+    if ana == "159":
+        return "Avans" if b else "Mahsup"
     if grup == "alici":
-        return "Satış" if borc > alacak else "Tahsilat"
-    return "Ödeme" if borc > alacak else "Alış"
+        return "Satış" if b else "Tahsilat"
+    return "Ödeme" if b else "Alış"
+
+
+def yaslandir(cr: "Cari", tarih: date) -> list | None:
+    """Açık bakiyeyi en yeni faturalardan geriye doğru dağıtır (ilk giren ilk kapanır) ve fatura tarihine göre
+    0–30 / 31–60 / 61–90 / 90+ gün dilimlerine ayırır. Yalnızca 120 ve 320 hesaplarında, olağan yönlü bakiyede.
+    Faturalarla karşılanamayan kısım dönem başı devridir; yılbaşından önceye ait sayılır."""
+    if cr.ana not in ("120", "320") or tarih is None:
+        return None
+    yon = 1 if cr.grup == "alici" else -1
+    kalan = cr.bakiye * yon
+    dil = [0, 0, 0, 0]
+    if kalan <= 0:
+        return dil
+
+    def ekle(t, tutar):
+        gun = (tarih - t).days if t else 999
+        dil[0 if gun <= 30 else 1 if gun <= 60 else 2 if gun <= 90 else 3] += tutar
+
+    for h in reversed(cr.hareketler):
+        artis = (h.borc - h.alacak) * yon
+        if h.tur == "Devir" or artis <= 0:
+            continue
+        pay = min(kalan, artis)
+        ekle(h.tarih, pay)
+        kalan -= pay
+        if kalan == 0:
+            return dil
+    ilk = cr.hareketler[0].tarih if cr.hareketler else None
+    ekle(date(ilk.year, 1, 1) if ilk else None, kalan)
+    return dil
 
 
 def _sirala(cariler) -> list:
+    """Firma adına göre; aynı firmanın senet/avans hesabı ana carisinin hemen altında."""
     from .web.app import tr_sira
-    return sorted(cariler, key=lambda c: tr_sira(c.ad))
+    return sorted(cariler, key=lambda c: (tr_sira(c.ad), c.ana not in ("120", "320"), c.ana))
 
 
 def hesapla(ctx) -> CariOzet:
@@ -161,8 +236,9 @@ def hesapla(ctx) -> CariOzet:
         for j in sorted(satirlar, key=lambda j: (j.tarih, j.id or 0)):
             bakiye += j.borc - j.alacak
             c.hareketler.append(Hareket(j.tarih, j.evrak_no or "", j.aciklama or "", j.borc, j.alacak,
-                                        bakiye, _tur(g, j.borc, j.alacak, j.aciklama, j.fis_tipi)))
+                                        bakiye, _tur(g, j.borc, j.alacak, j.aciklama, j.fis_tipi, kod[:3])))
         c.bakiye = bakiye
+        c.yas = yaslandir(c, ctx.period_end)
         if c.bakiye == 0 and not any(h.borc or h.alacak for h in c.hareketler):
             continue
         (oz.alicilar if g == "alici" else oz.saticilar).append(c)
@@ -310,3 +386,62 @@ def dogrula(session, kod: str):
     if len(kod) > 16:
         return None
     return session.scalar(select(CariOnay).where(CariOnay.kod == kod))
+
+
+# ---- Karşı firmayla mutabakat -------------------------------------------------
+# Mükellef ekstreyi karşı firmaya gönderirken bir mutabakat bağlantısı da gönderir. Karşı firma giriş yapmadan
+# "Mutabıkız" ya da "Mutabık değiliz, bizdeki bakiye ..." diye yanıt verir; yanıt mükellefin ve büronun sayfasına düşer.
+# Bağlantı ekstrenin o anki içeriğine bağlıdır; kayıtlar değişirse aynı bağlantı güncel ekstreyi gösterir.
+
+KARSI_YONLER = {"borcluyuz": 1, "alacakliyiz": -1, "sifir": 0}
+
+
+def mutabakat_al(session, client_id: int, cr: Cari, tarih) -> CariMutabakat:
+    """Bu ekstre içeriği için mutabakat kaydı (yoksa açar)."""
+    ozet = ekstre_ozeti(cr, tarih)
+    m = session.scalar(select(CariMutabakat).where(CariMutabakat.client_id == client_id,
+                                                   CariMutabakat.hesap_kodu == cr.kod, CariMutabakat.ozet == ozet))
+    if m is None:
+        m = CariMutabakat(client_id=client_id, hesap_kodu=cr.kod, cari_ad=cr.ad, ozet=ozet, bakiye=cr.bakiye,
+                          kayit_tarihi=tarih, anahtar=secrets.token_urlsafe(18))
+        session.add(m)
+        session.flush()
+    return m
+
+
+def mutabakat_bul(session, anahtar: str):
+    if not anahtar or len(anahtar) > 64:
+        return None
+    return session.scalar(select(CariMutabakat).where(CariMutabakat.anahtar == anahtar))
+
+
+def mutabakat_yanitla(m: CariMutabakat, yanit: str, tutar: int | None, yon: str, ad: str, aciklama: str) -> bool:
+    """yanit: mutabik / degil. 'degil' ise karşı firmanın kendi kayıtlarındaki bakiyesi (tutar, yön) istenir."""
+    ad = (ad or "").strip()[:128]
+    if yanit not in ("mutabik", "degil") or not ad or m.yanit:
+        return False
+    if yanit == "degil":
+        if yon not in KARSI_YONLER or (yon != "sifir" and not tutar):
+            return False
+        # Mükellefin defterindeki yöne çevir: karşı firma "size borçluyuz" diyorsa mükellefte borç (+) bakiye.
+        m.karsi_bakiye = 0 if yon == "sifir" else KARSI_YONLER[yon] * abs(int(tutar))
+    m.yanit, m.yanitlayan = yanit, ad
+    m.yanit_aciklama = (aciklama or "").strip()[:1000] or None
+    from .models import now
+    m.yanit_at = now()
+    return True
+
+
+def mutabakatlar(session, client_id: int) -> list:
+    """Yanıt verilmiş mutabakatlar, en yeni önce."""
+    return session.scalars(select(CariMutabakat).where(CariMutabakat.client_id == client_id,
+                                                       CariMutabakat.yanit.is_not(None))
+                           .order_by(CariMutabakat.yanit_at.desc())).all()
+
+
+def son_mutabakatlar(session, client_id: int) -> dict:
+    """Her cari için en son yanıt: {hesap_kodu: CariMutabakat}."""
+    out = {}
+    for m in mutabakatlar(session, client_id):
+        out.setdefault(m.hesap_kodu, m)
+    return out
