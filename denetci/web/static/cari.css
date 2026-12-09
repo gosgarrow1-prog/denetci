@@ -71,8 +71,9 @@ body.cs-page { padding: 28px 16px 40px; }
   .cs-head h1 { font-size: 26px; }
   .cs-tiles { grid-template-columns: 1fr; }
   .cs-tv { font-size: 25px; }
-  .cs-detail th:nth-child(3), .cs-detail td:nth-child(3), .cs-detail th:nth-child(4), .cs-detail td:nth-child(4) { display: none; }
-  .cs-detail .cs-mob { display: inline; }
+  .cs-detail table { font-size: 13px; }
+  .cs-detail td, .cs-detail th { padding: 7px 5px; }
+  .cs-fis { display: block; }
 }
 .cs-mob { display: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
 
@@ -118,3 +119,10 @@ body.ex-page { background: #e9e4d8; padding: 20px 12px 40px; font-family: var(--
   .ex-tablo tr { break-inside: avoid; }
 }
 @media (max-width: 640px) { .ex { padding: 16px 10px; font-size: 11.5px; } .ex-baslik { text-align: left; } .ex-tablo td:nth-child(2), .ex-tablo th:nth-child(2) { display: none; } }
+
+.cs-tutar { font-weight: 600; }
+.cs-detail td.cs-arti, .cs-isaret .cs-arti { color: var(--ink); }
+.cs-detail td.cs-eksi, .cs-isaret .cs-eksi { color: var(--green-ink, #3B5E38); }
+.cs-detail tr:has(td.cs-eksi) { background: color-mix(in srgb, var(--green-soft, #E3EAD6) 45%, transparent); }
+.cs-isaret { font-size: 12px; color: var(--muted); margin: 8px 8px 0; }
+.cs-isaret b { font-size: 14px; }

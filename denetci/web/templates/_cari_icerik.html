@@ -58,26 +58,26 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M12 12v6"/><path d="M9 15l3 3 3-3"/></svg>
           Ekstre (PDF) · firmaya gönder</a></div>{% endif %}
         <table>
-          <thead><tr><th>Tarih</th><th>Açıklama</th><th class="num">Borç</th><th class="num">Alacak</th>
+          <thead><tr><th>Tarih</th><th>Açıklama</th><th class="num">Tutar</th>
             <th class="num">{{ 'Alacağınız' if g == 'alici' else 'Borcunuz' }}</th></tr></thead>
           <tbody>
           {% if cr.devir or cr.devir_bilinmiyor %}
-          <tr class="cs-devir"><td>—</td><td>Önceki dönemden devir{% if cr.devir_bilinmiyor %} (bilinmiyor){% endif %}</td><td></td><td></td>
+          <tr class="cs-devir"><td>—</td><td>Önceki dönemden devir{% if cr.devir_bilinmiyor %} (bilinmiyor){% endif %}</td><td></td>
             <td class="num">{{ tutar(cr.devir * yon) }}</td></tr>
           {% endif %}
           {% for h in cr.hareketler %}
           <tr>
             <td class="cs-date">{{ h.tarih.strftime('%d.%m.%Y') if h.tarih }}</td>
             <td><span class="cs-tur cs-tur-{{ h.sinif }}">{{ h.tur }}</span>
-              {{ h.aciklama }}{% if h.fis %} <span class="cs-fis">{{ h.fis }}</span>{% endif %}
-              <span class="cs-mob">· ₺ {{ (h.borc or h.alacak)|tl }}</span></td>
-            <td class="num">{{ h.borc|tl if h.borc }}</td>
-            <td class="num">{{ h.alacak|tl if h.alacak }}</td>
+              {{ h.aciklama }}{% if h.fis %} <span class="cs-fis">{{ h.fis }}</span>{% endif %}</td>
+            {% set d = (h.borc - h.alacak) * yon %}
+            <td class="num cs-tutar {{ 'cs-eksi' if d < 0 else 'cs-arti' }}">{{ '−' if d < 0 else '+' }}{{ (d|abs)|tl }}</td>
             <td class="num">{{ tutar(h.bakiye * yon) }}</td>
           </tr>
           {% endfor %}
           </tbody>
         </table>
+        <p class="cs-isaret">{% if g == 'alici' %}<b class="cs-arti">+</b> satış faturası (alacağınızı artırır) · <b class="cs-eksi">−</b> tahsilat veya iade (alacağınızı azaltır){% else %}<b class="cs-arti">+</b> alış faturası (borcunuzu artırır) · <b class="cs-eksi">−</b> ödeme veya iade (borcunuzu azaltır){% endif %}</p>
       </div>
     </details>
     {% endfor %}
