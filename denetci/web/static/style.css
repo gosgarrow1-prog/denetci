@@ -666,3 +666,40 @@ label.check input { min-height: 0; width: 18px; height: 18px; accent-color: var(
 .bulgu-teknik summary { color: var(--muted); font-weight: 600; font-size: 13px; }
 .bulgu-teknik dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 12px; margin: 10px 0 0; }
 .bulgu-teknik dt { font-weight: 600; } .bulgu-teknik dd { margin: 0; }
+
+/* Bu Ay Ne Kaldı? — mükellef kartları */
+.tk-takvim { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.tk-gun { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--gray-ink); border-radius: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.tk-gun.red { border-left-color: var(--red); } .tk-gun.amber { border-left-color: #d99a2b; }
+.tk-tarih { display: flex; align-items: baseline; gap: 6px; } .tk-tarih b { font-size: 24px; line-height: 1; color: var(--navy); }
+.tk-tarih span, .tk-gun-alt { font-size: 12px; color: var(--muted); }
+.tk-gun-ad { font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.tk-filtre { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.tk-filtre a { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 14px; font-size: 13.5px; color: var(--ink); }
+.tk-filtre a b { margin-left: 4px; color: var(--muted); font-weight: 650; }
+.tk-filtre a.on { background: var(--navy); border-color: var(--navy); color: #fff; } .tk-filtre a.on b { color: var(--gold-light, #fff); }
+.tk-filtre a:hover { text-decoration: none; border-color: var(--gold, var(--navy)); }
+.tk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 14px; }
+.tk-mk { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; display: flex; flex-direction: column; }
+.tk-mk.bitti { opacity: .75; }
+.tk-mk header { display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; }
+.tk-mk-ad { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tk-mk-ad a { font-weight: 650; color: var(--ink); } .tk-mk-ad small { color: var(--muted); font-size: 12.5px; }
+.tk-isler { list-style: none; margin: 0; padding: 0 16px 8px; }
+.tk-isler li { display: grid; grid-template-columns: 12px 175px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.tk-nokta { width: 10px; height: 10px; border-radius: 50%; background: var(--gray-ink); }
+.sv-tamam .tk-nokta { background: var(--green-ink); } .sv-bulgu .tk-nokta { background: var(--red); }
+.sv-hazir .tk-nokta { background: var(--blue); } .sv-belge .tk-nokta, .sv-bildirim .tk-nokta { background: #d99a2b; }
+.tk-is small { display: block; color: var(--muted); font-size: 12px; }
+.sv-tamam .tk-durum { color: var(--green-ink); } .sv-bulgu .tk-durum { color: var(--red-ink); font-weight: 600; }
+.sv-belge .tk-durum, .sv-bildirim .tk-durum { color: var(--amber-ink); }
+.tk-b { margin-left: 6px; }
+.tk-act { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+.tk-mk footer { border-top: 1px solid var(--line); padding: 10px 16px; margin-top: auto; }
+.tk-wa { font-size: 13px; color: #1f7a4a; font-weight: 600; }
+@media (max-width: 720px) {
+  .tk-grid { grid-template-columns: 1fr; }
+  .tk-isler li { grid-template-columns: 12px 1fr auto; }
+  .tk-isler li .tk-durum { grid-column: 2 / 4; grid-row: 2; margin-top: -6px; }
+  .tk-takvim { grid-template-columns: 1fr 1fr; }
+}

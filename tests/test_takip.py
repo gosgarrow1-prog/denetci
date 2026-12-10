@@ -29,7 +29,7 @@ def test_takip_sayfasi_ve_isaretleme(app_client):
         s.commit()
         cid = c.id
     page = app_client.get("/takip").text
-    assert "Bu Ay Ne Kaldı?" in page and "ORNEK LTD" in page and "Belge yükle" in page
+    assert "Bu Ay Ne Kaldı?" in page and "ORNEK LTD" in page and "Muhtasar yüklenmedi" in page and ">Yükle<" in page
     tok = csrf(app_client, "/takip")
     # Bugüne en yakın muhtasar dönemini işaretle
     import re
@@ -38,7 +38,8 @@ def test_takip_sayfasi_ve_isaretleme(app_client):
     r = app_client.post("/takip/isaretle", data={"csrf": tok, "client_id": cid, "yil": yil, "ay": ay, "is_turu": "muhtasar"},
                         follow_redirects=False)
     assert r.status_code == 303
-    assert "Tamamlananlar (1)" in app_client.get("/takip").text
+    sayfa = app_client.get("/takip?goster=hepsi").text
+    assert "geri al" in sayfa and "Verildi" in sayfa
     tok = csrf(app_client, "/takip")
     app_client.post("/takip/isaretle", data={"csrf": tok, "client_id": cid, "yil": yil, "ay": ay, "is_turu": "muhtasar",
                                              "islem": "geri"})

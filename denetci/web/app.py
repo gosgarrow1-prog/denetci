@@ -584,34 +584,61 @@ def create_app() -> FastAPI:
         return {"durum": "bekliyor"}
 
     @app.get("/takip", response_class=HTMLResponse)
-    def takip_page(request: Request, user=Depends(current_user), s=Depends(get_session)):
-        """Bu ay ne kaldı: son güne göre sıralı iş kartları; her kartta yalnızca bitmemiş mükellefler ve yapılacak işlem."""
+    def takip_page(request: Request, user=Depends(current_user), s=Depends(get_session), goster: str = "acik"):
+        """Bu ay ne kaldı: her mükellef için bir kart; kartta yaklaşan işler, durumları ve tek tıkla yapılacak işlem."""
+        from .. import cari
         bugun = date.today()
         clients = gorunen_mukellefler(s, user)
-        clients.sort(key=lambda c: (c.is_demo, tr_sira(c.unvan)))
         durumlar = {(d.client_id, d.yil, d.ay, d.is_turu): d for d in s.scalars(
             select(IsDurumu).where(IsDurumu.client_id.in_([c.id for c in clients] or [0])))}
-        decls = {c.id: beyannameler.aktif(s, c.id) for c in clients}
-        kartlar = []
+        # Yaklaşan işler; son günü geçen iş listeden kendiliğinden düşer (elle kapatmak gerekmez)
+        isler = []
         for ofs in range(-3, 1):
             yil, a = takip._ay_ekle(bugun.year, bugun.month, ofs)
             for kod, ad in [(k, n) for k, n, *_ in takip.ISLER]:
                 son = takip.son_gun(kod, yil, a)
                 donem_sonu = date(yil + (a == 12), a % 12 + 1, 1) - timedelta(days=1)
-                if not son or donem_sonu >= bugun or not (bugun - timedelta(days=10) <= son <= bugun + timedelta(days=45)):
-                    continue
-                bekleyen, biten = [], []
-                for c in clients:
-                    h = _takip_hucre(s, c, kod, yil, a, decls[c.id], durumlar)
-                    (biten if h["durum"] == "verildi" else bekleyen).append({"c": c, "h": h})
-                if not clients:
-                    continue
-                kartlar.append({"kod": kod, "ad": ad, "yil": yil, "ay": a, "donem": takip.donem_adi(yil, a), "son": son,
-                                "kalan": (son - bugun).days, "bekleyen": bekleyen, "biten": biten, "toplam": len(clients)})
-        kartlar.sort(key=lambda k: (k["son"], k["ad"]))
-        acik = [k for k in kartlar if k["bekleyen"]]
-        return render(request, "takip.html", active="takip", kartlar=kartlar, acik=len(acik), bugun=bugun,
-                      vadeler=[v for v in takip.yaklasan(bugun, 45) if v.ad.startswith(("KDV 2", "Damga"))])
+                if son and donem_sonu < bugun and bugun <= son <= bugun + timedelta(days=45):
+                    isler.append({"kod": kod, "ad": ad, "yil": yil, "ay": a, "donem": takip.donem_adi(yil, a),
+                                  "ay_adi": takip.AYLAR[a - 1], "son": son, "kalan": (son - bugun).days, "biten": 0})
+        isler.sort(key=lambda i: (i["son"], i["ad"]))
+        kartlar = []
+        for c in clients:
+            decls = beyannameler.aktif(s, c.id)
+            satirlar = []
+            for i in isler:
+                h = _takip_hucre(s, c, i["kod"], i["yil"], i["ay"], decls, durumlar)
+                if h["durum"] == "verildi":
+                    i["biten"] += 1
+                    seviye = "tamam"
+                elif h["durum"] == "kontrol":
+                    seviye = "bulgu" if h["onemli"] else "hazir"
+                else:
+                    seviye = "belge"
+                satirlar.append({"is": i, "h": h, "seviye": seviye})
+            acik = [r for r in satirlar if r["seviye"] != "tamam"]
+            bildirim = cari.acik_sayisi(s, c.id)
+            en_yakin = min((r["is"]["kalan"] for r in acik), default=999)
+            kartlar.append({"c": c, "satirlar": satirlar, "acik": len(acik), "bildirim": bildirim, "en_yakin": en_yakin,
+                            "bulgu": sum(r["h"].get("onemli") or 0 for r in acik),
+                            "belge_eksik": [r for r in acik if r["seviye"] == "belge"],
+                            "belge_son": min((r["is"]["son"] for r in acik if r["seviye"] == "belge"), default=None)})
+        # Önce işi kalanlar (en yakın son güne göre), sonra tamamlananlar; örnek mükellefler en sonda
+        kartlar.sort(key=lambda k: (k["c"].is_demo, not (k["acik"] or k["bildirim"]), k["en_yakin"], tr_sira(k["c"].unvan)))
+        sayim = {"toplam": len(kartlar), "acik": sum(1 for k in kartlar if k["acik"] or k["bildirim"]),
+                 "belge": sum(1 for k in kartlar if k["belge_eksik"]), "bulgu": sum(1 for k in kartlar if k["bulgu"]),
+                 "tamam": sum(1 for k in kartlar if not (k["acik"] or k["bildirim"]))}
+        if goster not in ("acik", "belge", "bulgu", "tamam", "hepsi"):
+            goster = "acik"
+        filtre = {"acik": lambda k: k["acik"] or k["bildirim"], "belge": lambda k: k["belge_eksik"],
+                  "bulgu": lambda k: k["bulgu"], "tamam": lambda k: not (k["acik"] or k["bildirim"]), "hepsi": lambda k: True}[goster]
+        vadeler = sorted([{"tarih": i["son"], "ad": f'{i["ad"]} ({i["donem"]})', "kalan": i["kalan"],
+                           "biten": i["biten"], "toplam": len(clients)} for i in isler]
+                         + [{"tarih": v.tarih, "ad": f"{v.ad} ({v.donem})", "kalan": v.kalan, "biten": None, "toplam": None}
+                            for v in takip.yaklasan(bugun, 45) if v.ad.startswith(("KDV 2", "Damga"))],
+                         key=lambda v: v["tarih"])
+        return render(request, "takip.html", active="takip", kartlar=[k for k in kartlar if filtre(k)], sayim=sayim,
+                      goster=goster, bugun=bugun, isler=isler, vadeler=vadeler)
 
     @app.post("/takip/isaretle")
     async def takip_isaretle(request: Request, user=Depends(current_user), s=Depends(get_session)):

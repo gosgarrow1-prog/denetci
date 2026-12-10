@@ -1,61 +1,84 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% set GUNLER = ['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'] %}
+{% macro kalan_yazi(n) %}{% if n == 0 %}bugün son gün{% elif n == 1 %}yarın son gün{% else %}{{ n }} gün kaldı{% endif %}{% endmacro %}
+{% macro renk(n) %}{{ 'red' if n <= 3 else ('amber' if n <= 10 else 'gray') }}{% endmacro %}
 {% block content %}
 <div class="page-head">
   <span class="ph-ic">{{ icon('calendar', 24) }}</span>
   <div class="ph-text"><h1>Bu Ay Ne Kaldı?</h1>
-    <p>Yaklaşan son günler ve her işte henüz bitmemiş mükellefler. Her satırda yapılacak işlem var; beyanname PDF'i yüklenen iş kendiliğinden tamamlanır, ayrıca "Verildi" ile de kapatabilirsiniz.</p></div>
-  <div class="ph-actions"><a class="btn sm" href="/">{{ icon('building', 16) }}Mükellef listesi</a></div>
+    <p>Her mükellef için yaklaşan beyanlar ve yapılacak tek işlem. Yüklediğiniz defter ve beyannamelere göre kendiliğinden güncellenir; son günü geçen iş listeden düşer.</p></div>
 </div>
 
-{% if not kartlar %}
-<section class="card empty"><div class="big">Yaklaşan iş yok</div><p class="muted">Henüz mükellef eklenmemiş olabilir. <a href="/">Mükellef ekleyin.</a></p></section>
-{% elif not acik %}
-<section class="card empty"><span class="sum-ic">{{ icon('check', 28) }}</span><div class="big">Yaklaşan tüm işler tamam</div></section>
+{% if vadeler %}
+<section class="tk-takvim">
+  {% for v in vadeler %}
+  <div class="tk-gun {{ renk(v.kalan) }}">
+    <div class="tk-tarih"><b>{{ v.tarih.day }}</b><span>{{ ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'][v.tarih.month - 1] }} · {{ GUNLER[v.tarih.weekday()] }}</span></div>
+    <div class="tk-gun-ad">{{ v.ad }}</div>
+    <div class="tk-gun-alt">{{ kalan_yazi(v.kalan) }}{% if v.toplam %} · {{ v.biten }}/{{ v.toplam }} tamam{% endif %}</div>
+  </div>
+  {% endfor %}
+</section>
 {% endif %}
 
+<nav class="tk-filtre">
+  <a class="{{ 'on' if goster == 'acik' }}" href="/takip">İşi kalanlar <b>{{ sayim.acik }}</b></a>
+  <a class="{{ 'on' if goster == 'belge' }}" href="/takip?goster=belge">Belgesi eksik <b>{{ sayim.belge }}</b></a>
+  <a class="{{ 'on' if goster == 'bulgu' }}" href="/takip?goster=bulgu">Bulgusu var <b>{{ sayim.bulgu }}</b></a>
+  <a class="{{ 'on' if goster == 'tamam' }}" href="/takip?goster=tamam">Hepsi tamam <b>{{ sayim.tamam }}</b></a>
+  <a class="{{ 'on' if goster == 'hepsi' }}" href="/takip?goster=hepsi">Tümü <b>{{ sayim.toplam }}</b></a>
+</nav>
+
+{% if not sayim.toplam %}
+<section class="card empty"><div class="big">Henüz mükellef yok</div><p class="muted"><a href="/">Mükellef ekleyin.</a></p></section>
+{% elif not kartlar %}
+<section class="card empty"><span class="sum-ic">{{ icon('check', 28) }}</span><div class="big">{{ 'Bu ay kalan iş yok' if goster == 'acik' else 'Bu grupta mükellef yok' }}</div></section>
+{% endif %}
+
+<div class="tk-grid">
 {% for k in kartlar %}
-<section class="block tk-kart">
-  <div class="block-head">
-    <h2>{{ k.ad }} beyanı · {{ k.donem }}</h2>
-    <span class="st-pill {{ 'green' if not k.bekleyen else ('red' if k.kalan < 0 or k.kalan <= 3 else ('amber' if k.kalan <= 10 else 'gray')) }}">
-      {% if not k.bekleyen %}Tamam{% elif k.kalan < 0 %}Süresi {{ -k.kalan }} gün önce doldu{% elif k.kalan == 0 %}Son gün bugün{% else %}{{ k.kalan }} gün kaldı{% endif %}</span>
-  </div>
-  <p class="muted">Son gün {{ ['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'][k.son.weekday()] }}, {{ k.son.strftime('%d.%m.%Y') }} · {{ k.biten|length }} / {{ k.toplam }} mükellef tamam</p>
-  <div class="tk-bar"><span style="width: {{ (k.biten|length * 100 // k.toplam) if k.toplam else 0 }}%"></span></div>
-  {% if k.bekleyen %}
-  <div class="tbl-scroll"><table class="grid tk-tbl"><tbody>
-  {% for r in k.bekleyen %}{% set x = r.h %}
-    <tr>
-      <td class="tk-ad"><a href="/mukellef/{{ r.c.id }}">{{ r.c.unvan }}</a>{% if r.c.is_demo %} <span class="demo-tag">Örnek</span>{% endif %}</td>
-      <td>{% if x.durum == 'kontrol' %}<span class="st-pill {{ 'red' if x.onemli else 'blue' }}">Kontrol edildi{% if x.onemli %} · {{ x.onemli }} önemli bulgu{% endif %}</span>
-        {% else %}<span class="st-pill gray">{{ 'Muhtasar belgesi yok' if k.kod == 'muhtasar' else 'Belge yok' }}</span>{% endif %}</td>
-      <td class="tk-act">
-        {% if x.durum == 'kontrol' %}<a class="btn sm" href="/mukellef/{{ r.c.id }}/{{ 'gecici-vergi' if k.kod == 'gecici' else 'kdv' }}?donem={{ x.donem }}">{% if x.onemli %}Bulguları aç{% else %}Analizi aç{% endif %}</a>
-        {% elif k.kod == 'muhtasar' %}<a class="btn sm" href="/mukellef/{{ r.c.id }}/stopaj">Muhtasarı yükle</a>
-        {% else %}<a class="btn sm" href="/mukellef/{{ r.c.id }}?asistan={{ k.kod }}#asistan">Belge yükle</a>{% endif %}
-        {% if not sh.misafir %}<form method="post" action="/takip/isaretle" class="tk-f"><input type="hidden" name="csrf" value="{{ csrf }}">
-          <input type="hidden" name="client_id" value="{{ r.c.id }}"><input type="hidden" name="yil" value="{{ k.yil }}"><input type="hidden" name="ay" value="{{ k.ay }}"><input type="hidden" name="is_turu" value="{{ k.kod }}">
-          <button class="btn sm" name="islem" value="verildi">Verildi</button></form>{% endif %}
-      </td>
-    </tr>
+<section class="tk-mk {{ 'bitti' if not (k.acik or k.bildirim) }}">
+  <header>
+    <span class="cl-av">{{ k.c.unvan[:2] }}</span>
+    <div class="tk-mk-ad"><a href="/mukellef/{{ k.c.id }}">{{ k.c.unvan }}</a>{% if k.c.is_demo %} <span class="demo-tag">Örnek</span>{% endif %}
+      <small>{% if not (k.acik or k.bildirim) %}Bu ayın işleri tamam{% else %}{{ k.acik }} iş kaldı{% if k.acik %} · en yakını {{ kalan_yazi(k.en_yakin) }}{% endif %}{% endif %}</small></div>
+    {% if not (k.acik or k.bildirim) %}<span class="st-pill green">{{ icon('check', 14) }} Tamam</span>{% endif %}
+  </header>
+  <ul class="tk-isler">
+  {% for r in k.satirlar %}{% set i = r.is %}{% set x = r.h %}
+    <li class="sv-{{ r.seviye }}">
+      <span class="tk-nokta"></span>
+      <div class="tk-is"><b>{{ i.ad }}</b> · {{ i.ay_adi }}<small>son gün {{ i.son.strftime('%d.%m') }}</small></div>
+      <div class="tk-durum">
+        {% if r.seviye == 'tamam' %}{{ 'Beyanname yüklendi' if x.beyan else 'Verildi' }}
+        {% elif r.seviye == 'bulgu' %}{{ x.onemli }} önemli bulgu
+        {% elif r.seviye == 'hazir' %}Kontrol edildi, sorun yok
+        {% elif i.kod == 'muhtasar' %}Muhtasar yüklenmedi
+        {% else %}{{ i.ay_adi }} defteri yüklenmedi{% endif %}
+      </div>
+      <div class="tk-act">
+        {% if r.seviye == 'bulgu' %}<a class="btn sm primary" href="/mukellef/{{ k.c.id }}/{{ 'gecici-vergi' if i.kod == 'gecici' else 'kdv' }}?donem={{ x.donem }}">Bulguları aç</a>
+        {% elif r.seviye == 'hazir' %}<a class="btn sm" href="/mukellef/{{ k.c.id }}/{{ 'gecici-vergi' if i.kod == 'gecici' else 'kdv' }}?donem={{ x.donem }}">Aç</a>
+        {% elif r.seviye == 'belge' %}<a class="btn sm" href="{% if i.kod == 'muhtasar' %}/mukellef/{{ k.c.id }}/stopaj{% else %}/mukellef/{{ k.c.id }}?asistan={{ i.kod }}#asistan{% endif %}">Yükle</a>{% endif %}
+        {% if not sh.misafir and (r.seviye != 'tamam' or x.elle) %}<form method="post" action="/takip/isaretle" class="tk-f"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="client_id" value="{{ k.c.id }}"><input type="hidden" name="yil" value="{{ i.yil }}"><input type="hidden" name="ay" value="{{ i.ay }}"><input type="hidden" name="is_turu" value="{{ i.kod }}">
+          {% if r.seviye == 'tamam' %}<button class="link tk-b" name="islem" value="geri" title="Verildi işaretini kaldır">geri al</button>
+          {% else %}<button class="link tk-b" name="islem" value="verildi" title="Beyannameyi yüklemeden tamamlandı say">verildi</button>{% endif %}</form>{% endif %}
+      </div>
+    </li>
   {% endfor %}
-  </tbody></table></div>
+  {% if k.bildirim %}
+    <li class="sv-bildirim"><span class="tk-nokta"></span>
+      <div class="tk-is"><b>Mükellef bildirimi</b><small>cari sayfasından</small></div>
+      <div class="tk-durum">{{ k.bildirim }} eksik/hatalı kayıt bildirdi</div>
+      <div class="tk-act"><a class="btn sm" href="/mukellef/{{ k.c.id }}/cari">İncele</a></div></li>
   {% endif %}
-  {% if k.biten %}
-  <details class="tk-biten"><summary>Tamamlananlar ({{ k.biten|length }})</summary>
-    <ul class="notes">{% for r in k.biten %}<li>{{ r.c.unvan }} — {{ 'beyanname alındı' if r.h.beyan else 'verildi işaretli' }}
-      {% if r.h.elle and not sh.misafir %}<form method="post" action="/takip/isaretle" class="tk-f"><input type="hidden" name="csrf" value="{{ csrf }}">
-        <input type="hidden" name="client_id" value="{{ r.c.id }}"><input type="hidden" name="yil" value="{{ k.yil }}"><input type="hidden" name="ay" value="{{ k.ay }}"><input type="hidden" name="is_turu" value="{{ k.kod }}">
-        <button class="btn sm" name="islem" value="geri">geri al</button></form>{% endif %}</li>{% endfor %}</ul>
-  </details>
+  </ul>
+  {% if k.belge_eksik %}
+  <footer><a class="tk-wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ ('Merhaba, ' ~ k.belge_eksik[0].is.donem ~ ' dönemi beyanlarınız için fatura, banka ve diğer belgelerinizi gönderebilir misiniz? Beyanın son günü ' ~ k.belge_son.strftime('%d.%m.%Y') ~ '. Teşekkürler.')|urlencode }}">Mükelleften belge iste (WhatsApp)</a></footer>
   {% endif %}
 </section>
 {% endfor %}
-
-{% if vadeler %}
-<section class="block"><div class="block-head"><h2>Diğer son günler</h2><span class="muted">Mükellef bazlı takip edilmeyenler</span></div>
-  <ul class="notes">{% for v in vadeler %}<li><strong>{{ v.tarih.strftime('%d.%m.%Y') }}</strong> · {{ v.ad }} ({{ v.donem }}) · {{ v.kalan }} gün kaldı</li>{% endfor %}</ul>
-</section>
-{% endif %}
+</div>
 {% endblock %}
