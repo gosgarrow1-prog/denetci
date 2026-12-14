@@ -80,7 +80,7 @@
   {% endif %}
   </ul>
   {% if k.belge_eksik %}
-  <footer><a class="tk-wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ ('Merhaba, ' ~ k.belge_eksik[0].is.donem ~ ' dönemi beyanlarınız için fatura, banka ve diğer belgelerinizi gönderebilir misiniz? Beyanın son günü ' ~ k.belge_son.strftime('%d.%m.%Y') ~ '. Teşekkürler.')|urlencode }}">Mükelleften belge iste (WhatsApp)</a></footer>
+  <footer><a class="tk-wa" target="_blank" rel="noopener" href="https://wa.me/{{ k.c.telefon|wa }}?text={{ ('Merhaba, ' ~ k.belge_eksik[0].is.donem ~ ' dönemi beyanlarınız için fatura, banka ve diğer belgelerinizi gönderebilir misiniz? Beyanın son günü ' ~ k.belge_son.strftime('%d.%m.%Y') ~ '. Teşekkürler.')|urlencode }}">Mükelleften belge iste (WhatsApp)</a></footer>
   {% endif %}
 </section>
 {% endfor %}

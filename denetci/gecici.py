@@ -279,7 +279,8 @@ def ticari_kar(ctx):
 
 def hesapla(ctx, period, client, decls=()) -> Hesap:
     h = Hesap(donem_no(period.bitis), False, None)
-    h.tur = (period.gv or {}).get("tur") or mukellef_turu(client.sirket_turu, client.unvan)
+    h.tur = (period.gv or {}).get("tur") or (getattr(client, "vergi_turu", None) if getattr(client, "vergi_turu", None) in ("kurum", "sahis") else None) \
+        or mukellef_turu(client.sirket_turu, client.unvan)
     h.girdiler = {k: int((period.gv or {}).get(k) or 0) for k, _, _ in ALANLAR}
     h.beyan = beyan_tarihi(period.bitis) if h.donem_no else None
     h.odeme = beyan_tarihi(period.bitis, "odeme_gunu") if h.donem_no else None

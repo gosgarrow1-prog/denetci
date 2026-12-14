@@ -36,6 +36,7 @@
   <a class="nav {{ 'on' if active == 'takip' }}" href="/takip">{{ icon('calendar') }}Bu Ay Ne Kaldı?</a>
   {% if sc %}
   <a class="nav {{ 'on' if active == 'panel' }}" href="/mukellef/{{ sc.id }}{{ q }}">{{ icon('panel') }}Gösterge Paneli</a>
+  <a class="nav {{ 'on' if active == 'bilgiler' }}" href="/mukellef/{{ sc.id }}/bilgiler">{{ icon('building') }}Mükellef Bilgileri</a>
   <a class="nav {{ 'on' if active == 'belgeler' }}" href="/mukellef/{{ sc.id }}/belgeler{{ q }}">{{ icon('upload') }}Belgeler ve Yükleme</a>
   {% if sh.get('run') %}
   <a class="nav {{ 'on' if active == 'bulgular' }}" href="/mukellef/{{ sc.id }}/analiz/{{ sh.run.id }}">{{ icon('alert') }}Bulgular ve Kontroller{% if sh.badge %}<span class="badge">{{ sh.badge }}</span>{% endif %}</a>

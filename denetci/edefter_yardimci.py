@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from . import edefter_kontrol as ek
 from .importer.load import latest_batch
-from .models import Client, EDefterKontrol, Period, TrialBalanceLine
+from .models import Client, EDefterKontrol, Period, TrialBalanceLine, kurum_mu
 
 
 def _ay_sonu(yil, ay):
@@ -73,7 +73,7 @@ def isle(s, c: Client, yuklenen: list[tuple[str, bytes]], kullanici: str | None)
     aylar = sorted({(f.yil, f.ay) for f in dosyalar})
     mizanlar = {a: m for a in aylar if (m := _mizan(s, c.id, a[0], a[1], aylik)) is not None}
     onceki_sayac = {a: k.sonuc.get("son_sayac") for a, k in eski.items() if (k.sonuc or {}).get("son_sayac")}
-    kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
+    kurum = kurum_mu(c)
     rapor = ek.kontrol_et(dosyalar, vkn=c.vkn, unvan=c.unvan, kurum=kurum, mizanlar=mizanlar, onceki_sayac=onceki_sayac,
                          uc_aylik=c.edefter_donem == "uc_aylik")
     if any(b.kod == "E-12" for b in rapor.genel):
@@ -105,7 +105,7 @@ def isle(s, c: Client, yuklenen: list[tuple[str, bytes]], kullanici: str | None)
 def bekleyenler(c: Client, kayit: list[EDefterKontrol], bugun: date, gun: int | None = None) -> list[dict]:
     """Son günü geçmemiş berat işleri (aylıkta ay, üç aylıkta çeyrek başına bir satır). gun verilirse yalnız o kadar
     gün içindekiler. Her satır: ad, son, kalan, yil, ay (çeyrekte son ay), aylar, kontroller, onayli."""
-    kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
+    kurum = kurum_mu(c)
     uc = c.edefter_donem == "uc_aylik"
     k_ay = {(k.yil, k.ay): k for k in kayit}
     out, gorulen = [], set()

@@ -731,3 +731,19 @@ label.check input { min-height: 0; width: 18px; height: 18px; accent-color: var(
 .ed-donem { margin: 0; } .ed-donem button { cursor: pointer; font: inherit; }
 .ed-donem .btn.seg-i { background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-strong); box-shadow: none; padding: 7px 14px; }
 .ed-donem .btn.seg-i.on { background: var(--navy); color: var(--gold-light, #fff); border-color: transparent; }
+
+/* Mükellef Bilgileri */
+.mb-form fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.mb-form h2 { margin: 0; font-size: 18px; }
+.mb-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 16px; }
+.mb-grid .mb-gen { grid-column: span 2; }
+.mb-form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.mb-form input:not([type=radio]), .mb-form textarea { font: inherit; font-size: 15px; color: var(--ink); padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
+.mb-satir { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.mb-satir > div:first-child { flex: 1; min-width: 260px; } .mb-satir small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+.mb-secim { display: flex; gap: 6px; flex-wrap: wrap; }
+.mb-form .mb-secim label { flex-direction: row; align-items: center; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; cursor: pointer; color: var(--ink-2); font-size: 14px; background: var(--surface); }
+.mb-form .mb-secim label:has(input:checked) { background: var(--navy); color: var(--gold-light, #fff); border-color: transparent; }
+.mb-form .mb-secim input { position: absolute; opacity: 0; pointer-events: none; }
+.mb-kaydet { padding: 4px 0 12px; display: flex; justify-content: flex-end; }
+@media (max-width: 720px) { .mb-grid { grid-template-columns: 1fr; } .mb-grid .mb-gen { grid-column: auto; } }

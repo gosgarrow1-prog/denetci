@@ -69,7 +69,22 @@ class Client(Base):
     edefter: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Berat yükleme tercihi: "aylik" (varsayılan) veya "uc_aylik" (geçici vergi dönemleri bazında)
     edefter_donem: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Mükellef Bilgileri ekranında kaydedilen tercihler (boşsa varsayılan)
+    vergi_turu: Mapped[str | None] = mapped_column(String(8), nullable=True)  # kurum / sahis; boşsa unvandan tahmin
+    muhtasar_donem: Mapped[str | None] = mapped_column(String(16), nullable=True)  # aylik (varsayılan) / uc_aylik
+    yetkili: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    telefon: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    eposta: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    notlar: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+def kurum_mu(c) -> bool:
+    """Kurumlar vergisi mükellefi mi: Mükellef Bilgileri'nde seçildiyse o, değilse şirket türü/unvandan tahmin."""
+    if c.vergi_turu in ("kurum", "sahis"):
+        return c.vergi_turu == "kurum"
+    from .gecici import mukellef_turu
+    return mukellef_turu(c.sirket_turu, c.unvan) == "kurum"
 
 
 class Period(Base):

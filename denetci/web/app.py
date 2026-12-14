@@ -24,6 +24,7 @@ from ..importer.luca import PROFILE_LABELS
 from ..importer.tables import DOC_FIELDS, DOC_LABELS, FIELD_DEFS, REQUIRED
 from ..yz import maliyet as yz_maliyet
 from .. import aciklama, takip, yil_sonu
+from ..models import kurum_mu
 from ..models import (Buro, IsDurumu, YzSoru, AnalysisRun, AuditLog, Client, Declaration, Finding, FindingCase, FindingEvidence, ImportBatch, InvoiceList, Period, RawRow,
                       SourceFile, User)
 from ..parsing import ParseError, kurus_str, parse_amount
@@ -48,6 +49,19 @@ from .. import raporlar
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(HERE / "templates"))
 templates.env.filters["tl"] = kurus_str
+
+
+def _wa_numara(tel) -> str:
+    """WhatsApp bağlantısı için numara (90XXXXXXXXXX); boş ya da okunamazsa '' (kişi WhatsApp'ta seçilir)."""
+    d = "".join(ch for ch in str(tel or "") if ch.isdigit())
+    if d.startswith("0"):
+        d = d[1:]
+    if len(d) == 10:
+        d = "90" + d
+    return d if 11 <= len(d) <= 15 else ""
+
+
+templates.env.filters["wa"] = _wa_numara
 templates.env.globals["RELIABILITY_LABELS"] = RELIABILITY_LABELS
 templates.env.globals["DOC_LABELS"] = DOC_LABELS
 templates.env.globals["SINIFLAR"] = SINIFLAR
@@ -565,6 +579,8 @@ def create_app() -> FastAPI:
         tur_beyan = {"kdv": "kdv", "muhtasar": "muhtasar", "gecici": "gecici"}[kod]
         elle = durumlar.get((c.id, yil, ay, kod))
         d = beyannameler.bul(decls, tur_beyan, yil, ay)
+        if d is None and kod == "muhtasar" and c.muhtasar_donem == "uc_aylik":  # üç aylık beyan çeyreğin herhangi ayına kayıtlı olabilir
+            d = next((x for m in (ay - 2, ay - 1) if (x := beyannameler.bul(decls, tur_beyan, yil, m))), None)
         if d is not None or elle:
             return {"durum": "verildi", "elle": bool(elle) and d is None, "beyan": d is not None}
         if kod == "muhtasar":
@@ -613,7 +629,7 @@ def create_app() -> FastAPI:
             decls = beyannameler.aktif(s, c.id)
             satirlar = []
             if c.edefter:
-                kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
+                kurum = kurum_mu(c)
                 kayit = [k for (cid_, _y, _a), k in edk.items() if cid_ == c.id]
                 for x in edefter_yardimci.bekleyenler(c, kayit, bugun, 45):
                     yil, a, son = x["yil"], x["ay"], x["son"]
@@ -632,9 +648,14 @@ def create_app() -> FastAPI:
                         h, seviye = {"durum": "bekliyor"}, "belge"
                     satirlar.append({"is": i, "h": h, "seviye": seviye})
             for i in isler:
+                orj = i
+                if i["kod"] == "muhtasar" and c.muhtasar_donem == "uc_aylik":
+                    if i["ay"] % 3:
+                        continue  # üç aylık muhtasar: yalnız çeyrek sonu ayları (beyan izleyen ayın 26'sı)
+                    i = {**i, "ay_adi": ek.ceyrek_adi(i["yil"], i["ay"]).rsplit(" ", 1)[0], "donem": ek.ceyrek_adi(i["yil"], i["ay"])}
                 h = _takip_hucre(s, c, i["kod"], i["yil"], i["ay"], decls, durumlar)
                 if h["durum"] == "verildi":
-                    i["biten"] += 1
+                    orj["biten"] += 1
                     seviye = "tamam"
                 elif h["durum"] == "kontrol":
                     seviye = "bulgu" if h["onemli"] else "hazir"
@@ -1702,6 +1723,45 @@ def create_app() -> FastAPI:
                                                                        IsDurumu.ay == 12,
                                                                        IsDurumu.is_turu.like("ys-%")))}
 
+    # ---- Mükellef Bilgileri -----------------------------------------------------
+
+    @app.get("/mukellef/{cid}/bilgiler", response_class=HTMLResponse)
+    def client_info(cid: int, request: Request, user=Depends(current_user), s=Depends(get_session)):
+        from ..gecici import mukellef_turu
+        c = s.get(Client, cid) or _404()
+        return render(request, "bilgiler.html", active="bilgiler", c=c, p=None,
+                      tahmin=mukellef_turu(c.sirket_turu, c.unvan), kaydedildi=request.session.pop("bilgi_kayit", None))
+
+    @app.post("/mukellef/{cid}/bilgiler")
+    async def client_info_save(cid: int, request: Request, user=Depends(current_user), s=Depends(get_session)):
+        from .. import edefter_kontrol as ek, edefter_yardimci
+        c = s.get(Client, cid) or _404()
+        form = await form_checked(request)
+        if user.misafir:
+            raise HTTPException(403, "Misafir hesabı mükellef bilgilerini değiştiremez.")
+
+        def metin(ad, n):
+            return str(form.get(ad, "")).strip()[:n] or None
+
+        if not metin("unvan", 256):
+            raise HTTPException(400, "Unvan gerekli")
+        c.unvan = metin("unvan", 256)
+        for ad, n in (("vkn", 16), ("vergi_dairesi", 128), ("sirket_turu", 64), ("faaliyet", 256), ("luca_kodu", 64),
+                      ("yetkili", 128), ("telefon", 32), ("eposta", 128)):
+            setattr(c, ad, metin(ad, n))
+        c.notlar = str(form.get("notlar", "")).strip()[:4000] or None
+        c.vergi_turu = form.get("vergi_turu") if form.get("vergi_turu") in ("kurum", "sahis") else None
+        c.muhtasar_donem = "uc_aylik" if form.get("muhtasar_donem") == "uc_aylik" else "aylik"
+        c.edefter = form.get("edefter") == "1"
+        eski_donem = c.edefter_donem
+        c.edefter_donem = "uc_aylik" if form.get("edefter_donem") == "uc_aylik" else "aylik"
+        for k in edefter_yardimci.kayitlar(s, cid):  # kayıtlı e-Defter aylarının berat son günü yeni tercihe göre
+            if k.sonuc:
+                k.sonuc = {**k.sonuc, "son_gun": ek.berat_son_gun(k.yil, k.ay, kurum_mu(c), c.edefter_donem == "uc_aylik").isoformat()}
+        audit(s, user, "mukellef_bilgi", cid, f"edefter_donem {eski_donem}->{c.edefter_donem}")
+        request.session["bilgi_kayit"] = True
+        return _redirect(s, f"/mukellef/{cid}/bilgiler")
+
     # ---- e-Defter Yardımcısı -----------------------------------------------------
 
     @app.get("/mukellef/{cid}/e-defter", response_class=HTMLResponse)
@@ -1713,7 +1773,7 @@ def create_app() -> FastAPI:
         yil = yil if yil in yillar else (yillar[0] if yillar else None)
         aylar = [k for k in kayit if k.yil == yil]
         bugun = _today()
-        kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
+        kurum = kurum_mu(c)
         # Berat süresi geçmemiş, henüz GİB onayı görülmemiş aylar / çeyrekler
         bekleyen = [x for x in edefter_yardimci.bekleyenler(c, kayit, bugun) if not x["onayli"]]
         return render(request, "edefter.html", active="edefter", c=c, p=None, aylar=aylar, yillar=yillar, yil=yil,
@@ -1733,7 +1793,7 @@ def create_app() -> FastAPI:
             c.edefter_donem = "uc_aylik" if form.get("deger") == "uc_aylik" else "aylik"
             for k in edefter_yardimci.kayitlar(s, cid):  # kayıtlı ayların son günü yeni tercihe göre
                 if k.sonuc:
-                    k.sonuc = {**k.sonuc, "son_gun": ek.berat_son_gun(k.yil, k.ay, ek.kurum_mu(c.sirket_turu, c.unvan),
+                    k.sonuc = {**k.sonuc, "son_gun": ek.berat_son_gun(k.yil, k.ay, kurum_mu(c),
                                                                      c.edefter_donem == "uc_aylik").isoformat()}
             audit(s, user, "edefter_donem", cid, c.edefter_donem)
             return _redirect(s, f"/mukellef/{cid}/e-defter")

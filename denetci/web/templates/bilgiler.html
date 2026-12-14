@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% macro secim(ad, deger, secenekler) %}
+<div class="mb-secim">{% for v, yazi in secenekler %}
+  <label><input type="radio" name="{{ ad }}" value="{{ v }}" {{ 'checked' if (deger or secenekler[0][0]) == v }}>{{ yazi }}</label>
+{% endfor %}</div>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <span class="ph-ic">{{ icon('building', 24) }}</span>
+  <div class="ph-text"><h1>Mükellef Bilgileri</h1>
+    <p>{{ c.unvan }} · Buraya kaydettiğiniz tercihler son günleri, Bu Ay Ne Kaldı? ekranını ve hesaplamaları belirler. Bir kez girmeniz yeterli.</p></div>
+</div>
+{% if kaydedildi %}<ul class="flash"><li class="aktarildi">Bilgiler kaydedildi.</li></ul>{% endif %}
+{% set kilit = sh.misafir %}
+<form method="post" action="/mukellef/{{ c.id }}/bilgiler" class="mb-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset {{ 'disabled' if kilit }}>
+  <section class="card">
+    <h2>Kimlik</h2>
+    <div class="mb-grid">
+      <label class="mb-gen">Unvan / Ad Soyad<input name="unvan" value="{{ c.unvan }}" required maxlength="256"></label>
+      <label>VKN / TCKN<input name="vkn" value="{{ c.vkn or '' }}" maxlength="16" inputmode="numeric"></label>
+      <label>Vergi dairesi<input name="vergi_dairesi" value="{{ c.vergi_dairesi or '' }}" maxlength="128"></label>
+      <label>Şirket türü<input name="sirket_turu" value="{{ c.sirket_turu or '' }}" maxlength="64" placeholder="ör. A.Ş., Ltd. Şti., şahıs"></label>
+      <label>Luca kodu<input name="luca_kodu" value="{{ c.luca_kodu or '' }}" maxlength="64"></label>
+      <label class="mb-gen">Faaliyet<input name="faaliyet" value="{{ c.faaliyet or '' }}" maxlength="256"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Vergi tercihleri</h2>
+    <div class="mb-satir">
+      <div><b>Vergi türü</b><small>Geçici vergi oranı ve e-Defter berat günü buna göre (kurum 14'ü, şahıs 10'u). Boş bırakılırsa unvandan tahmin edilir: şu an <b>{{ 'kurum' if tahmin == 'kurum' else 'şahıs' }}</b>.</small></div>
+      {{ secim('vergi_turu', c.vergi_turu, [('', 'Otomatik'), ('kurum', 'Kurumlar vergisi'), ('sahis', 'Gelir vergisi (şahıs)')]) }}
+    </div>
+    <div class="mb-satir">
+      <div><b>Muhtasar ve prim hizmet beyannamesi</b><small>Üç aylıkta Bu Ay Ne Kaldı? yalnız çeyrek sonunda (Ocak–Mart için Nisan 26) hatırlatır.</small></div>
+      {{ secim('muhtasar_donem', c.muhtasar_donem, [('aylik', 'Aylık'), ('uc_aylik', 'Üç aylık')]) }}
+    </div>
+    <div class="mb-satir">
+      <div><b>e-Defter</b><small>Kullanıyorsa berat son günleri Bu Ay Ne Kaldı? ekranında gösterilir.</small></div>
+      {{ secim('edefter', '1' if c.edefter else '0', [('1', 'Kullanıyor'), ('0', 'Kullanmıyor')]) }}
+    </div>
+    <div class="mb-satir">
+      <div><b>e-Defter berat yükleme</b><small>Aylık: ayı izleyen 4. ay. Üç aylık: çeyreği izleyen 3. ay (Ocak–Mart → Haziran). GİB e-Defter uygulamasında bildirilen tercih.</small></div>
+      {{ secim('edefter_donem', c.edefter_donem, [('aylik', 'Aylık'), ('uc_aylik', 'Üç aylık')]) }}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>İletişim</h2>
+    <div class="mb-grid">
+      <label>Yetkili kişi<input name="yetkili" value="{{ c.yetkili or '' }}" maxlength="128"></label>
+      <label>Cep telefonu (WhatsApp)<input name="telefon" value="{{ c.telefon or '' }}" maxlength="32" inputmode="tel" placeholder="0532 000 00 00"></label>
+      <label>E-posta<input name="eposta" type="email" value="{{ c.eposta or '' }}" maxlength="128"></label>
+    </div>
+    <p class="small-note">Telefon girilirse "Mükelleften belge iste (WhatsApp)" doğrudan bu kişiye açılır.</p>
+    <label>Not<textarea name="notlar" rows="3" maxlength="4000" placeholder="Bu mükellefle ilgili hatırlatmalar">{{ c.notlar or '' }}</textarea></label>
+  </section>
+  </fieldset>
+  {% if not kilit %}<div class="mb-kaydet"><button class="btn primary">Kaydet</button></div>{% endif %}
+</form>
+{% endblock %}
