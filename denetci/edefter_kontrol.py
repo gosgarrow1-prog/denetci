@@ -252,20 +252,30 @@ def _ay_ekle(y, m, n):
     return y + (m - 1) // 12, (m - 1) % 12 + 1
 
 
-def berat_son_gun(yil: int, ay: int, kurum: bool) -> date:
-    """Aylık yüklemede berat son günü (Elektronik Defter Genel Tebliği Sıra No 1, Sıra No 5 ve 6 ile değişik).
+def berat_son_gun(yil: int, ay: int, kurum: bool, uc_aylik: bool = False) -> date:
+    """Berat son günü (Elektronik Defter Genel Tebliği Sıra No 1; Sıra No 5 ve 6 ile değişik).
 
-    Gelir vergisi mükellefleri: ilgili ayı izleyen 4. ayın 10'u; kurumlar ve diğerleri: 14'ü.
-    Hesap döneminin son ayı (Aralık): gelir vergisinde Nisan 10, kurumlarda Mayıs 14 (beyan ayını izleyen ay).
-    Tatile denk gelirse ilk iş gününe kayar. GİB'in uzatma sirküleri ayrıca kontrol edilmelidir.
+    Aylık yükleme: ilgili ayı izleyen 4. ayın 10'u (gelir vergisi mükellefleri) veya 14'ü (kurumlar ve diğerleri).
+    Üç aylık (geçici vergi dönemleri bazında) yükleme: dönemin son ayını izleyen 3. ayın 10'u / 14'ü
+    (Ocak–Mart → Haziran, Nisan–Haziran → Eylül, Temmuz–Eylül → Aralık); dönemin her ayı aynı günü paylaşır.
+    Hesap döneminin son ayı / son dönemi (Ekim–Aralık üç aylıkta, Aralık aylıkta): gelir vergisinde Nisan 10,
+    kurumlarda Mayıs 14 (yıllık beyan ayını izleyen ay). Tatile denk gelirse ilk iş gününe kayar.
+    GİB'in uzatma sirkülerleri ayrıca kontrol edilmelidir.
     """
     from .takip import kaydir
+    if uc_aylik:
+        ay = ((ay - 1) // 3 + 1) * 3  # çeyreğin son ayı
     if ay == 12:
         d = date(yil + 1, 5, 14) if kurum else date(yil + 1, 4, 10)
     else:
-        y, m = _ay_ekle(yil, ay, 4)
+        y, m = _ay_ekle(yil, ay, 3 if uc_aylik else 4)
         d = date(y, m, 14 if kurum else 10)
     return kaydir(d)
+
+
+def ceyrek_adi(yil: int, ay: int) -> str:
+    bas = ((ay - 1) // 3) * 3 + 1
+    return f"{AYLAR[bas - 1]}–{AYLAR[bas + 1]} {yil}"
 
 
 def kurum_mu(sirket_turu: str | None, unvan: str) -> bool:
@@ -336,13 +346,14 @@ def _toplamlar(maddeler, anahtar):
     return t
 
 
-def _ay_kontrol(yil, ay, ds: dict, onceki_son: int | None, kurum: bool, mizan: dict | None) -> AyRaporu:
+def _ay_kontrol(yil, ay, ds: dict, onceki_son: int | None, kurum: bool, mizan: dict | None,
+                uc_aylik: bool = False) -> AyRaporu:
     b: list[Bulgu] = []
     gecen: list[str] = []
     y, k = ds.get("Y"), ds.get("K")
     ay_bas = date(yil, ay, 1)
     ay_son = date(*_ay_ekle(yil, ay, 1), 1) - timedelta(days=1)
-    r = AyRaporu(yil, ay, ds, b, gecen, son_gun=berat_son_gun(yil, ay, kurum))
+    r = AyRaporu(yil, ay, ds, b, gecen, son_gun=berat_son_gun(yil, ay, kurum, uc_aylik))
 
     eksik = [ad for tur, ad in (("Y", "yevmiye defteri"), ("K", "defteri kebir")) if tur not in ds]
     if eksik:
@@ -551,7 +562,7 @@ def mizan_hareketleri(satirlar, acilis_dahil: bool = False) -> dict:
 
 
 def kontrol_et(dosyalar: list[Dosya], vkn: str | None = None, unvan: str | None = None, kurum: bool = True,
-               mizanlar: dict | None = None, onceki_sayac: dict | None = None) -> PaketRaporu:
+               mizanlar: dict | None = None, onceki_sayac: dict | None = None, uc_aylik: bool = False) -> PaketRaporu:
     """mizanlar: {(yil, ay): {ana: (borç, alacak)}}; onceki_sayac: {(yil, ay): son madde no} (daha önce kontrol edilmiş aylar)."""
     if not dosyalar:
         raise PaketHatasi("Pakette e-Defter dosyası bulunamadı. Luca e-Defter klasörünü zip'leyip ya da XML dosyalarını yükleyin.")
@@ -594,7 +605,7 @@ def kontrol_et(dosyalar: list[Dosya], vkn: str | None = None, unvan: str | None 
             bas = son_sayac
         else:
             bas = onceki_sayac.get(onceki)
-        r = _ay_kontrol(yil, ay, aylar[(yil, ay)], bas, kurum, (mizanlar or {}).get((yil, ay)))
+        r = _ay_kontrol(yil, ay, aylar[(yil, ay)], bas, kurum, (mizanlar or {}).get((yil, ay)), uc_aylik)
         raporlar.append(r)
         y = aylar[(yil, ay)].get("Y")
         sayaclar = [m.sayac for m in y.maddeler if m.sayac is not None] if y else []

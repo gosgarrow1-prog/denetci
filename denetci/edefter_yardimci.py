@@ -74,7 +74,8 @@ def isle(s, c: Client, yuklenen: list[tuple[str, bytes]], kullanici: str | None)
     mizanlar = {a: m for a in aylar if (m := _mizan(s, c.id, a[0], a[1], aylik)) is not None}
     onceki_sayac = {a: k.sonuc.get("son_sayac") for a, k in eski.items() if (k.sonuc or {}).get("son_sayac")}
     kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
-    rapor = ek.kontrol_et(dosyalar, vkn=c.vkn, unvan=c.unvan, kurum=kurum, mizanlar=mizanlar, onceki_sayac=onceki_sayac)
+    rapor = ek.kontrol_et(dosyalar, vkn=c.vkn, unvan=c.unvan, kurum=kurum, mizanlar=mizanlar, onceki_sayac=onceki_sayac,
+                         uc_aylik=c.edefter_donem == "uc_aylik")
     if any(b.kod == "E-12" for b in rapor.genel):
         return rapor  # başka mükellefin dosyası: kaydetme
     for r in rapor.aylar:
@@ -99,3 +100,37 @@ def isle(s, c: Client, yuklenen: list[tuple[str, bytes]], kullanici: str | None)
         c.vkn = rapor.vkn
     s.flush()
     return rapor
+
+
+def bekleyenler(c: Client, kayit: list[EDefterKontrol], bugun: date, gun: int | None = None) -> list[dict]:
+    """Son günü geçmemiş berat işleri (aylıkta ay, üç aylıkta çeyrek başına bir satır). gun verilirse yalnız o kadar
+    gün içindekiler. Her satır: ad, son, kalan, yil, ay (çeyrekte son ay), aylar, kontroller, onayli."""
+    kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
+    uc = c.edefter_donem == "uc_aylik"
+    k_ay = {(k.yil, k.ay): k for k in kayit}
+    out, gorulen = [], set()
+    for ofs in range(-6, 0):
+        y, a = ek._ay_ekle(bugun.year, bugun.month, ofs)
+        if uc:
+            a = ((a - 1) // 3 + 1) * 3
+            if (y, a) in gorulen:
+                continue
+            gorulen.add((y, a))
+            aylar = [(y, a - 2), (y, a - 1), (y, a)]
+            if date(*ek._ay_ekle(y, a, 1), 1) > bugun:
+                continue  # çeyrek bitmedi
+        else:
+            aylar = [(y, a)]
+        son = ek.berat_son_gun(y, a, kurum, uc)
+        if son < bugun or (gun is not None and son > bugun + timedelta(days=gun)):
+            continue
+        kontroller = [k_ay.get(x) for x in aylar]
+        out.append({"ad": ek.ceyrek_adi(y, a) if uc else f"{ek.AYLAR[a - 1]} {y}",
+                    "kisa": ek.ceyrek_adi(y, a).rsplit(" ", 1)[0] if uc else ek.AYLAR[a - 1],
+                    "son": son, "kalan": (son - bugun).days, "yil": y, "ay": a, "aylar": aylar, "kontroller": kontroller,
+                    "onayli": all(k is not None and k.gib_onay for k in kontroller),
+                    "hata": sum(1 for k in kontroller if k is not None
+                                for b in (k.sonuc or {}).get("bulgular", []) if b.get("seviye") in ("Kritik", "Yüksek")),
+                    "eksik": sum(1 for k in kontroller if k is None)})
+    out.sort(key=lambda x: x["son"])
+    return out

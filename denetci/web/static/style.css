@@ -728,3 +728,6 @@ label.check input { min-height: 0; width: 18px; height: 18px; accent-color: var(
 .ed-gecen li { display: flex; align-items: center; gap: 5px; }
 .ed-takip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 900px) { .ed-ust, .ed-3 { grid-template-columns: 1fr; } }
+.ed-donem { margin: 0; } .ed-donem button { cursor: pointer; font: inherit; }
+.ed-donem .btn.seg-i { background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-strong); box-shadow: none; padding: 7px 14px; }
+.ed-donem .btn.seg-i.on { background: var(--navy); color: var(--gold-light, #fff); border-color: transparent; }

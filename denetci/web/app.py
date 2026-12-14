@@ -603,7 +603,7 @@ def create_app() -> FastAPI:
                                   "ay_adi": takip.AYLAR[a - 1], "son": son, "kalan": (son - bugun).days, "biten": 0})
         isler.sort(key=lambda i: (i["son"], i["ad"]))
         # e-Defter berat süreleri (yalnız e-Defter kullanan mükellefler; son gün kuruma/şahsa göre değişir)
-        from .. import edefter_kontrol as ek
+        from .. import edefter_kontrol as ek, edefter_yardimci
         from ..models import EDefterKontrol
         edk = {(k.client_id, k.yil, k.ay): k for k in s.scalars(
             select(EDefterKontrol).where(EDefterKontrol.client_id.in_([c.id for c in clients if c.edefter] or [0])))}
@@ -614,22 +614,20 @@ def create_app() -> FastAPI:
             satirlar = []
             if c.edefter:
                 kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
-                for ofs in range(-5, 0):
-                    yil, a = takip._ay_ekle(bugun.year, bugun.month, ofs)
-                    son = ek.berat_son_gun(yil, a, kurum)
-                    if not (bugun <= son <= bugun + timedelta(days=45)):
-                        continue
-                    i = {"kod": "edefter", "ad": "e-Defter beratı", "yil": yil, "ay": a, "donem": takip.donem_adi(yil, a),
-                         "ay_adi": takip.AYLAR[a - 1], "son": son, "kalan": (son - bugun).days}
-                    k, elle = edk.get((c.id, yil, a)), durumlar.get((c.id, yil, a, "edefter"))
-                    v = ed_vade.setdefault((son, i["donem"], kurum), [0, 0])
+                kayit = [k for (cid_, _y, _a), k in edk.items() if cid_ == c.id]
+                for x in edefter_yardimci.bekleyenler(c, kayit, bugun, 45):
+                    yil, a, son = x["yil"], x["ay"], x["son"]
+                    i = {"kod": "edefter", "ad": "e-Defter beratı", "yil": yil, "ay": a, "donem": x["ad"],
+                         "ay_adi": x["kisa"], "son": son, "kalan": x["kalan"]}
+                    elle = durumlar.get((c.id, yil, a, "edefter"))
+                    v = ed_vade.setdefault((son, x["ad"], kurum), [0, 0])
                     v[1] += 1
-                    if (k and k.gib_onay) or elle:
-                        h, seviye = {"durum": "verildi", "elle": bool(elle) and not (k and k.gib_onay), "beyan": bool(k and k.gib_onay)}, "tamam"
+                    if x["onayli"] or elle:
+                        h, seviye = {"durum": "verildi", "elle": bool(elle) and not x["onayli"], "beyan": x["onayli"]}, "tamam"
                         v[0] += 1
-                    elif k:
-                        n = sum(1 for b in (k.sonuc or {}).get("bulgular", []) if b.get("seviye") in ("Kritik", "Yüksek"))
-                        h, seviye = {"durum": "kontrol", "onemli": n}, ("bulgu" if n else "hazir")
+                    elif x["eksik"] < len(x["aylar"]):
+                        h = {"durum": "kontrol", "onemli": x["hata"], "eksik": x["eksik"]}
+                        seviye = "bulgu" if x["hata"] else ("hazir" if not x["eksik"] else "belge")
                     else:
                         h, seviye = {"durum": "bekliyor"}, "belge"
                     satirlar.append({"is": i, "h": h, "seviye": seviye})
@@ -1716,15 +1714,8 @@ def create_app() -> FastAPI:
         aylar = [k for k in kayit if k.yil == yil]
         bugun = _today()
         kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
-        # Berat süresi yaklaşan, henüz GİB onayı görülmemiş aylar (son 5 ay)
-        bekleyen = []
-        onayli = {(k.yil, k.ay) for k in kayit if k.gib_onay}
-        for ofs in range(-5, 0):
-            y, a = ek._ay_ekle(bugun.year, bugun.month, ofs)
-            son = ek.berat_son_gun(y, a, kurum)
-            if (y, a) not in onayli and bugun <= son:
-                bekleyen.append({"ad": f"{ek.AYLAR[a - 1]} {y}", "son": son, "kalan": (son - bugun).days,
-                                 "kontrol": next((k for k in kayit if (k.yil, k.ay) == (y, a)), None)})
+        # Berat süresi geçmemiş, henüz GİB onayı görülmemiş aylar / çeyrekler
+        bekleyen = [x for x in edefter_yardimci.bekleyenler(c, kayit, bugun) if not x["onayli"]]
         return render(request, "edefter.html", active="edefter", c=c, p=None, aylar=aylar, yillar=yillar, yil=yil,
                       AYLAR=ek.AYLAR, bekleyen=bekleyen, kurum=kurum, bugun=bugun,
                       sonuc=request.session.pop("edefter_sonuc", None))
@@ -1737,6 +1728,14 @@ def create_app() -> FastAPI:
         if form.get("islem") == "takip":
             c.edefter = form.get("deger") == "1"
             audit(s, user, "edefter_takip", cid, str(c.edefter))
+            return _redirect(s, f"/mukellef/{cid}/e-defter")
+        if form.get("islem") == "donem":
+            c.edefter_donem = "uc_aylik" if form.get("deger") == "uc_aylik" else "aylik"
+            for k in edefter_yardimci.kayitlar(s, cid):  # kayıtlı ayların son günü yeni tercihe göre
+                if k.sonuc:
+                    k.sonuc = {**k.sonuc, "son_gun": ek.berat_son_gun(k.yil, k.ay, ek.kurum_mu(c.sirket_turu, c.unvan),
+                                                                     c.edefter_donem == "uc_aylik").isoformat()}
+            audit(s, user, "edefter_donem", cid, c.edefter_donem)
             return _redirect(s, f"/mukellef/{cid}/e-defter")
         yuklenen, toplam = [], 0
         for up in form.getlist("dosya"):

@@ -48,12 +48,22 @@
     {% for x in bekleyen %}
     <div class="ed-sure-r">
       <span><b>{{ x.ad }}</b><small>{{ x.son.strftime('%d.%m.%Y') }} · {{ kalan_yazi(x.kalan) }}</small></span>
-      {% if x.kontrol and x.kontrol.durum == 'hata' %}<span class="st-pill red">Hata var</span>
-      {% elif x.kontrol %}<span class="st-pill blue">Kontrol edildi</span>
+      {% if x.hata %}<span class="st-pill red">Hata var</span>
+      {% elif not x.eksik %}<span class="st-pill blue">Kontrol edildi</span>
+      {% elif x.eksik < x.aylar|length %}<span class="st-pill amber">{{ x.eksik }} ay kontrol edilmedi</span>
       {% else %}<span class="st-pill gray">Kontrol edilmedi</span>{% endif %}
     </div>
     {% else %}<p class="muted">Yaklaşan berat yüklemesi yok ya da hepsinin GİB onayı görüldü.</p>{% endfor %}
-    <p class="small-note">{{ 'Kurumlar' if kurum else 'Gelir vergisi mükellefleri' }} için aylık yükleme: ayı izleyen 4. ayın {{ '14' if kurum else '10' }}'u (Aralık: {{ 'Mayıs 14' if kurum else 'Nisan 10' }}). GİB'in uzatma duyurularını ayrıca kontrol edin.</p>
+    {% set uc = c.edefter_donem == 'uc_aylik' %}
+    {% if not sh.misafir %}
+    <form method="post" action="/mukellef/{{ c.id }}/e-defter" class="seg ed-donem"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="islem" value="donem">
+      <button class="btn sm seg-i {{ 'on' if not uc }}" name="deger" value="aylik">Aylık yükleme</button>
+      <button class="btn sm seg-i {{ 'on' if uc }}" name="deger" value="uc_aylik">Üç aylık yükleme</button>
+    </form>{% endif %}
+    <p class="small-note">{% if uc %}Üç aylık (geçici vergi dönemleri): dönemi izleyen 3. ayın {{ '14' if kurum else '10' }}'u (Ocak–Mart → Haziran, Nisan–Haziran → Eylül, Temmuz–Eylül → Aralık; Ekim–Aralık → {{ 'Mayıs 14' if kurum else 'Nisan 10' }}).
+      {% else %}Aylık: ayı izleyen 4. ayın {{ '14' if kurum else '10' }}'u (Aralık → {{ 'Mayıs 14' if kurum else 'Nisan 10' }}).{% endif %}
+      {{ 'Kurumlar' if kurum else 'Gelir vergisi mükellefleri' }} için. Tercih GİB e-Defter uygulamasında bildirilendir; GİB'in uzatma duyurularını ayrıca kontrol edin.</p>
   </section>
 </div>
 

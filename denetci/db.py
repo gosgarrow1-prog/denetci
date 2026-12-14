@@ -40,7 +40,7 @@ _ADDED_COLUMNS = {
                 "kesin_run_id": "INTEGER", "notlar": "TEXT", "gv": "JSON"},
     "users": {"misafir": "BOOLEAN DEFAULT 0", "buro_id": "INTEGER", "yonetici": "BOOLEAN DEFAULT 0",
               "sistem": "BOOLEAN DEFAULT 0", "ad": "VARCHAR(128)", "unvan": "VARCHAR(64)"},
-    "clients": {"buro_id": "INTEGER", "vkn": "VARCHAR(16)", "vergi_dairesi": "VARCHAR(128)", "luca_kodu": "VARCHAR(64)", "edefter": "BOOLEAN"},
+    "clients": {"buro_id": "INTEGER", "vkn": "VARCHAR(16)", "vergi_dairesi": "VARCHAR(128)", "luca_kodu": "VARCHAR(64)", "edefter": "BOOLEAN", "edefter_donem": "VARCHAR(16)"},
     "journal_lines": {"madde_no": "VARCHAR(32)", "fis_tipi": "VARCHAR(32)", "evrak_no": "VARCHAR(64)"},
 }
 

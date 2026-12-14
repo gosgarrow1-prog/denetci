@@ -53,7 +53,7 @@
       <div class="tk-durum">
         {% if i.kod == 'edefter' %}{% if r.seviye == 'tamam' %}{{ 'GİB onaylı berat görüldü' if x.beyan else 'Yüklendi' }}
           {% elif r.seviye == 'bulgu' %}{{ x.onemli }} hata, düzeltilmeli{% elif r.seviye == 'hazir' %}Kontrol edildi, gönderime hazır
-          {% else %}e-Defter kontrol edilmedi{% endif %}
+          {% elif x.eksik %}{{ x.eksik }} ay kontrol edilmedi{% else %}e-Defter kontrol edilmedi{% endif %}
         {% elif r.seviye == 'tamam' %}{{ 'Beyanname yüklendi' if x.beyan else 'Verildi' }}
         {% elif r.seviye == 'bulgu' %}{{ x.onemli }} önemli bulgu
         {% elif r.seviye == 'hazir' %}Kontrol edildi, sorun yok

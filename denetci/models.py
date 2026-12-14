@@ -67,6 +67,8 @@ class Client(Base):
     buro_id: Mapped[int | None] = mapped_column(Integer, index=True)  # DEMO mükelleflerde boş (tüm bürolar görür)
     # e-Defter kullanıyor mu (Bu Ay Ne Kaldı'da berat takibi). İlk e-Defter kontrolünde kendiliğinden açılır.
     edefter: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Berat yükleme tercihi: "aylik" (varsayılan) veya "uc_aylik" (geçici vergi dönemleri bazında)
+    edefter_donem: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

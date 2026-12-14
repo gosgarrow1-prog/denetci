@@ -209,3 +209,44 @@ def test_takipte_berat_satiri(app_client):
     app_client.post(f"/mukellef/{cid}/e-defter", data={"csrf": tok, "islem": "takip", "deger": "1"})
     t = app_client.get("/takip?goster=hepsi").text
     assert "e-Defter beratı" in t and "e-Defter kontrol edilmedi" in t and "Kontrol et" in t
+
+
+@pytest.mark.parametrize("yil,ay,kurum,beklenen", [
+    (2026, 1, True, date(2026, 6, 15)),    # Ocak–Mart → 14 Haziran 2026 pazar → 15
+    (2026, 3, False, date(2026, 6, 10)),
+    (2026, 5, True, date(2026, 9, 14)),    # Nisan–Haziran → Eylül
+    (2026, 9, False, date(2026, 12, 10)),  # Temmuz–Eylül → Aralık
+    (2026, 10, True, date(2027, 5, 14)),   # Ekim–Aralık → yıllık beyanı izleyen ay
+    (2026, 11, False, date(2027, 4, 12)),
+])
+def test_berat_son_gun_uc_aylik(yil, ay, kurum, beklenen):
+    assert ek.berat_son_gun(yil, ay, kurum, uc_aylik=True) == beklenen
+
+
+def test_bekleyenler_aylik_ve_uc_aylik():
+    from denetci.edefter_yardimci import bekleyenler
+    from denetci.models import Client
+    c = Client(unvan="X A.Ş.", sirket_turu="A.Ş.", edefter=True)
+    bugun = date(2026, 12, 14)
+    aylik = bekleyenler(c, [], bugun)
+    assert [x["ad"] for x in aylik][:3] == ["Ağustos 2026", "Eylül 2026", "Ekim 2026"]
+    c.edefter_donem = "uc_aylik"
+    uc = bekleyenler(c, [], bugun)
+    assert [(x["ad"], x["son"]) for x in uc] == [("Temmuz–Eylül 2026", date(2026, 12, 14))]
+    assert uc[0]["eksik"] == 3 and uc[0]["aylar"] == [(2026, 7), (2026, 8), (2026, 9)]
+
+
+def test_web_uc_aylik_secimi(app_client):
+    login(app_client)
+    cid = _mukellef()
+    tok = csrf(app_client, f"/mukellef/{cid}/e-defter")
+    app_client.post(f"/mukellef/{cid}/e-defter", data={"csrf": tok}, files=[("dosya", ("p.zip", ornek.paket(aylar=(1,)), "application/zip"))])
+    tok = csrf(app_client, f"/mukellef/{cid}/e-defter")
+    app_client.post(f"/mukellef/{cid}/e-defter", data={"csrf": tok, "islem": "donem", "deger": "uc_aylik"})
+    from denetci import db
+    from denetci.models import Client, EDefterKontrol
+    with db.SessionLocal() as s:
+        assert s.get(Client, cid).edefter_donem == "uc_aylik"
+        assert s.query(EDefterKontrol).one().sonuc["son_gun"] == "2026-06-15"
+    t = app_client.get(f"/mukellef/{cid}/e-defter").text
+    assert "Üç aylık (geçici vergi dönemleri)" in t
