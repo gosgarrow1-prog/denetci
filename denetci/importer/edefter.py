@@ -113,14 +113,15 @@ def _bilgi(root) -> dict:
             bas, bit = _tarih(_metin(el, "periodCoveredStart")), _tarih(_metin(el, "periodCoveredEnd"))
             if bas and bit:
                 info["tarih_araligi"] = [bas.isoformat(), bit.isoformat()]
-        elif ad == "entityInformation":
-            vkn = _metin(el, "organizationIdentifier")
-            unvan = _metin(el, "organizationDescription")
-            if vkn:
-                info["vkn"] = vkn
-            if unvan:
-                info["firma"] = unvan[:256]
-            break
+        elif ad == "identifier" and el.text and el.text.strip() and "vkn" not in info:
+            info["vkn"] = el.text.strip()  # xbrli:identifier (GİB şeması: VKN/TCKN)
+        elif ad == "organizationIdentifiers":
+            # GİB biçimi: organizationIdentifier = unvan (veya ad soyad), organizationDescription = "Kurum Unvanı"
+            deger, tanim = _metin(el, "organizationIdentifier"), fold(_metin(el, "organizationDescription"))
+            if deger and deger.isdigit() and len(deger) in (10, 11):
+                info.setdefault("vkn", deger)
+            elif deger and ("unvan" in tanim or "ad" in tanim.split() or "soyad" in tanim or not tanim):
+                info.setdefault("firma", deger[:256])
     return info
 
 
@@ -134,7 +135,8 @@ def okuyucu_sayfalari(path: Path):
             root = ET.fromstring(data)
         except ET.ParseError:
             continue
-        if not any(_ad(el.tag) == "entryHeader" for el in root.iter()):
+        # Berat ve defter raporu da entryHeader içerir ama kayıt değil özettir; yalnızca defterin kendisi okunur.
+        if _ad(root.tag) in ("berat", "defterraporu") or not any(_ad(el.tag) == "entryHeader" for el in root.iter()):
             continue
         info = _bilgi(root)
         tur = info.get("tur") if info.get("tur") in SHEET_ADI else "journal"

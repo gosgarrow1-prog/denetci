@@ -602,10 +602,37 @@ def create_app() -> FastAPI:
                     isler.append({"kod": kod, "ad": ad, "yil": yil, "ay": a, "donem": takip.donem_adi(yil, a),
                                   "ay_adi": takip.AYLAR[a - 1], "son": son, "kalan": (son - bugun).days, "biten": 0})
         isler.sort(key=lambda i: (i["son"], i["ad"]))
+        # e-Defter berat süreleri (yalnız e-Defter kullanan mükellefler; son gün kuruma/şahsa göre değişir)
+        from .. import edefter_kontrol as ek
+        from ..models import EDefterKontrol
+        edk = {(k.client_id, k.yil, k.ay): k for k in s.scalars(
+            select(EDefterKontrol).where(EDefterKontrol.client_id.in_([c.id for c in clients if c.edefter] or [0])))}
+        ed_vade: dict = {}
         kartlar = []
         for c in clients:
             decls = beyannameler.aktif(s, c.id)
             satirlar = []
+            if c.edefter:
+                kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
+                for ofs in range(-5, 0):
+                    yil, a = takip._ay_ekle(bugun.year, bugun.month, ofs)
+                    son = ek.berat_son_gun(yil, a, kurum)
+                    if not (bugun <= son <= bugun + timedelta(days=45)):
+                        continue
+                    i = {"kod": "edefter", "ad": "e-Defter beratı", "yil": yil, "ay": a, "donem": takip.donem_adi(yil, a),
+                         "ay_adi": takip.AYLAR[a - 1], "son": son, "kalan": (son - bugun).days}
+                    k, elle = edk.get((c.id, yil, a)), durumlar.get((c.id, yil, a, "edefter"))
+                    v = ed_vade.setdefault((son, i["donem"], kurum), [0, 0])
+                    v[1] += 1
+                    if (k and k.gib_onay) or elle:
+                        h, seviye = {"durum": "verildi", "elle": bool(elle) and not (k and k.gib_onay), "beyan": bool(k and k.gib_onay)}, "tamam"
+                        v[0] += 1
+                    elif k:
+                        n = sum(1 for b in (k.sonuc or {}).get("bulgular", []) if b.get("seviye") in ("Kritik", "Yüksek"))
+                        h, seviye = {"durum": "kontrol", "onemli": n}, ("bulgu" if n else "hazir")
+                    else:
+                        h, seviye = {"durum": "bekliyor"}, "belge"
+                    satirlar.append({"is": i, "h": h, "seviye": seviye})
             for i in isler:
                 h = _takip_hucre(s, c, i["kod"], i["yil"], i["ay"], decls, durumlar)
                 if h["durum"] == "verildi":
@@ -616,13 +643,15 @@ def create_app() -> FastAPI:
                 else:
                     seviye = "belge"
                 satirlar.append({"is": i, "h": h, "seviye": seviye})
+            satirlar.sort(key=lambda r: (r["is"]["son"], r["is"]["ad"]))
             acik = [r for r in satirlar if r["seviye"] != "tamam"]
             bildirim = cari.acik_sayisi(s, c.id)
             en_yakin = min((r["is"]["kalan"] for r in acik), default=999)
             kartlar.append({"c": c, "satirlar": satirlar, "acik": len(acik), "bildirim": bildirim, "en_yakin": en_yakin,
                             "bulgu": sum(r["h"].get("onemli") or 0 for r in acik),
-                            "belge_eksik": [r for r in acik if r["seviye"] == "belge"],
-                            "belge_son": min((r["is"]["son"] for r in acik if r["seviye"] == "belge"), default=None)})
+                            "belge_eksik": [r for r in acik if r["seviye"] == "belge" and r["is"]["kod"] != "edefter"],
+                            "belge_son": min((r["is"]["son"] for r in acik if r["seviye"] == "belge" and r["is"]["kod"] != "edefter"),
+                                             default=None)})
         # Önce işi kalanlar (en yakın son güne göre), sonra tamamlananlar; örnek mükellefler en sonda
         kartlar.sort(key=lambda k: (k["c"].is_demo, not (k["acik"] or k["bildirim"]), k["en_yakin"], tr_sira(k["c"].unvan)))
         sayim = {"toplam": len(kartlar), "acik": sum(1 for k in kartlar if k["acik"] or k["bildirim"]),
@@ -635,7 +664,9 @@ def create_app() -> FastAPI:
         vadeler = sorted([{"tarih": i["son"], "ad": f'{i["ad"]} ({i["donem"]})', "kalan": i["kalan"],
                            "biten": i["biten"], "toplam": len(clients)} for i in isler]
                          + [{"tarih": v.tarih, "ad": f"{v.ad} ({v.donem})", "kalan": v.kalan, "biten": None, "toplam": None}
-                            for v in takip.yaklasan(bugun, 45) if v.ad.startswith(("KDV 2", "Damga"))],
+                            for v in takip.yaklasan(bugun, 45) if v.ad.startswith(("KDV 2", "Damga"))]
+                         + [{"tarih": son, "ad": f"e-Defter beratı ({donem}{'' if kurum else ', şahıs'})", "kalan": (son - bugun).days,
+                             "biten": n[0], "toplam": n[1]} for (son, donem, kurum), n in ed_vade.items()],
                          key=lambda v: v["tarih"])
         return render(request, "takip.html", active="takip", kartlar=[k for k in kartlar if filtre(k)], sayim=sayim,
                       goster=goster, bugun=bugun, isler=isler, vadeler=vadeler)
@@ -1672,6 +1703,63 @@ def create_app() -> FastAPI:
         return {d.is_turu: d for d in s.scalars(select(IsDurumu).where(IsDurumu.client_id == cid, IsDurumu.yil == yil,
                                                                        IsDurumu.ay == 12,
                                                                        IsDurumu.is_turu.like("ys-%")))}
+
+    # ---- e-Defter Yardımcısı -----------------------------------------------------
+
+    @app.get("/mukellef/{cid}/e-defter", response_class=HTMLResponse)
+    def edefter_page(cid: int, request: Request, yil: int | None = None, user=Depends(current_user), s=Depends(get_session)):
+        from .. import edefter_kontrol as ek, edefter_yardimci
+        c = s.get(Client, cid) or _404()
+        kayit = edefter_yardimci.kayitlar(s, cid)
+        yillar = sorted({k.yil for k in kayit}, reverse=True)
+        yil = yil if yil in yillar else (yillar[0] if yillar else None)
+        aylar = [k for k in kayit if k.yil == yil]
+        bugun = _today()
+        kurum = ek.kurum_mu(c.sirket_turu, c.unvan)
+        # Berat süresi yaklaşan, henüz GİB onayı görülmemiş aylar (son 5 ay)
+        bekleyen = []
+        onayli = {(k.yil, k.ay) for k in kayit if k.gib_onay}
+        for ofs in range(-5, 0):
+            y, a = ek._ay_ekle(bugun.year, bugun.month, ofs)
+            son = ek.berat_son_gun(y, a, kurum)
+            if (y, a) not in onayli and bugun <= son:
+                bekleyen.append({"ad": f"{ek.AYLAR[a - 1]} {y}", "son": son, "kalan": (son - bugun).days,
+                                 "kontrol": next((k for k in kayit if (k.yil, k.ay) == (y, a)), None)})
+        return render(request, "edefter.html", active="edefter", c=c, p=None, aylar=aylar, yillar=yillar, yil=yil,
+                      AYLAR=ek.AYLAR, bekleyen=bekleyen, kurum=kurum, bugun=bugun,
+                      sonuc=request.session.pop("edefter_sonuc", None))
+
+    @app.post("/mukellef/{cid}/e-defter")
+    async def edefter_yukle(cid: int, request: Request, user=Depends(current_user), s=Depends(get_session)):
+        from .. import edefter_kontrol as ek, edefter_yardimci
+        c = s.get(Client, cid) or _404()
+        form = await form_checked(request)
+        if form.get("islem") == "takip":
+            c.edefter = form.get("deger") == "1"
+            audit(s, user, "edefter_takip", cid, str(c.edefter))
+            return _redirect(s, f"/mukellef/{cid}/e-defter")
+        yuklenen, toplam = [], 0
+        for up in form.getlist("dosya"):
+            if not getattr(up, "filename", None):
+                continue
+            content = await up.read()
+            toplam += len(content)
+            if toplam > 5 * MAX_YUKLEME_BAYT:
+                request.session["edefter_sonuc"] = {"hata": "Dosyalar çok büyük. Ay ay yükleyin."}
+                return _redirect(s, f"/mukellef/{cid}/e-defter")
+            yuklenen.append((up.filename, content))
+        try:
+            rapor = edefter_yardimci.isle(s, c, yuklenen, user.username)
+        except ek.PaketHatasi as e:
+            request.session["edefter_sonuc"] = {"hata": str(e)}
+            return _redirect(s, f"/mukellef/{cid}/e-defter")
+        audit(s, user, "edefter_kontrol", cid, ", ".join(a.ad for a in rapor.aylar)[:200])
+        request.session["edefter_sonuc"] = {
+            "aylar": [a.ad for a in rapor.aylar], "dosya": rapor.dosya_sayisi,
+            "genel": [b.__dict__ for b in rapor.genel],
+            "kaydedilmedi": any(b.kod == "E-12" for b in rapor.genel)}
+        yil = rapor.aylar[-1].yil if rapor.aylar else ""
+        return _redirect(s, f"/mukellef/{cid}/e-defter?yil={yil}")
 
     @app.get("/mukellef/{cid}/yil-sonu", response_class=HTMLResponse)
     def yil_sonu_page(cid: int, request: Request, yil: int | None = None, user=Depends(current_user), s=Depends(get_session)):

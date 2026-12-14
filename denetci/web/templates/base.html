@@ -49,6 +49,7 @@
   <a class="nav {{ 'on' if active in ('finansal', 'ceyrek') }}" href="/mukellef/{{ sc.id }}/finansal{{ q }}">{{ icon('trend') }}Finansal Analiz</a>
   <a class="nav {{ 'on' if active == 'gecici' }}" href="/mukellef/{{ sc.id }}/gecici-vergi{{ q }}">{{ icon('calendar') }}Geçici Vergi</a>
   <a class="nav {{ 'on' if active == 'yilsonu' }}" href="/mukellef/{{ sc.id }}/yil-sonu{{ q }}">{{ icon('checks') }}Yıl Sonu Kontrol</a>
+  <a class="nav {{ 'on' if active == 'edefter' }}" href="/mukellef/{{ sc.id }}/e-defter">{{ icon('book') }}e-Defter Yardımcısı</a>
   <a class="nav {{ 'on' if active == 'fatura' }}" href="/mukellef/{{ sc.id }}/fatura-mutabakati{{ q }}">{{ icon('receipt') }}Fatura Mutabakatı</a>
   <a class="nav {{ 'on' if active == 'rapor' }}" href="/mukellef/{{ sc.id }}/rapor{{ q }}">{{ icon('bars') }}Dönem Raporu</a>
   <a class="nav {{ 'on' if active == 'cari' }}" href="/mukellef/{{ sc.id }}/cari{{ q }}">{{ icon('users') }}Mükellefe Cari Sayfası{% if sh.get('cari_bildirim') %}<span class="badge" title="Mükelleften gelen açık bildirim">{{ sh.cari_bildirim }}</span>{% endif %}</a>

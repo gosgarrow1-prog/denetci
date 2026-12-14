@@ -19,6 +19,7 @@ ISLER = [
     ("gecici", "Geçici vergi", 2, 17, (3, 6, 9)),
 ]
 ISIM = {k: ad for k, ad, *_ in ISLER}
+ISIM["edefter"] = "e-Defter beratı"  # son günü mükellefe göre: edefter_kontrol.berat_son_gun
 # Yalnızca takvimde gösterilen (mükellef sütunu olmayan) yükümlülükler.
 EK_TAKVIM = [
     ("KDV 2 beyanı", 1, 21), ("KDV 2 ödemesi", 1, 23), ("Damga vergisi beyanı", 1, 26),

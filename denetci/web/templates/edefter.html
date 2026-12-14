@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% macro kalan_yazi(n) %}{% if n == 0 %}bugün son gün{% elif n == 1 %}yarın son gün{% else %}{{ n }} gün kaldı{% endif %}{% endmacro %}
+{% macro bulgu_kart(b) %}
+<details class="ed-bulgu ed-sv-{{ {"Kritik": "kritik", "Yüksek": "yuksek", "Orta": "orta"}.get(b.seviye, "bilgi") }}" {{ 'open' if b.seviye in ('Kritik', 'Yüksek') }}>
+  <summary><span class="ed-sev">{{ {'Kritik': 'KESİN HATA', 'Yüksek': 'HATA', 'Orta': 'UYARI'}.get(b.seviye, 'BİLGİ') }}</span>
+    <b>{{ b.baslik }}</b><span class="muted ed-kod">{{ b.kod }}</span></summary>
+  <div class="ed-3">
+    <div><span class="bno">1</span><div><h4>Ne buldu?</h4><p>{{ b.ne_buldu }}</p></div></div>
+    <div><span class="bno">2</span><div><h4>Neden önemli?</h4><p>{{ b.neden }}</p></div></div>
+    <div><span class="bno">3</span><div><h4>Ne yapmalı?</h4><p>{{ b.ne_yapmali }}</p></div></div>
+  </div>
+  {% if b.ornekler %}<ul class="ed-ornek">{% for o in b.ornekler %}<li>{{ o }}</li>{% endfor %}</ul>{% endif %}
+</details>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <span class="ph-ic">{{ icon('book', 24) }}</span>
+  <div class="ph-text"><h1>e-Defter Yardımcısı</h1>
+    <p>{{ c.unvan }} · Luca'da oluşturduğunuz e-Defteri GİB'e göndermeden önce buraya yükleyin: yevmiye, kebir, defter raporu ve beratların birbirini ve Luca mizanını tutup tutmadığına, madde numaralarına, tarih sırasına ve belge bilgilerine bakılır. Dosyalar saklanmaz, yalnızca sonuç saklanır.</p></div>
+</div>
+
+{% if sonuc %}
+  {% if sonuc.hata %}<ul class="flash"><li class="hata">{{ sonuc.hata }}</li></ul>
+  {% else %}
+    {% if sonuc.kaydedilmedi %}<ul class="flash"><li class="hata">Dosyalar bu mükellefe ait görünmüyor; sonuç kaydedilmedi.</li></ul>
+    {% else %}<ul class="flash"><li class="aktarildi">{{ sonuc.dosya }} e-Defter dosyası okundu: {{ sonuc.aylar|join(', ') }} kontrol edildi.</li></ul>{% endif %}
+    {% for b in sonuc.genel %}{{ bulgu_kart(b) }}{% endfor %}
+  {% endif %}
+{% endif %}
+
+<div class="ed-ust">
+  <section class="card">
+    {% if not sh.misafir or c.is_demo %}
+    <form method="post" action="/mukellef/{{ c.id }}/e-defter" enctype="multipart/form-data" data-auto="1">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="drop">
+        <span class="drop-ic">{{ icon('upload', 26) }}</span>
+        <span class="big">e-Defter dosyalarını buraya sürükleyin ya da seçin</span>
+        <span class="muted">Luca'nın e-Defter klasörünü (ör. VKN klasörü) sağ tık → "Sıkıştırılmış klasör" ile zip'leyip yükleyin ya da bir ayın .xml/.zip dosyalarını seçin. Birden çok ay olabilir.</span>
+        <span class="files"></span>
+        <input type="file" name="dosya" accept=".xml,.zip" multiple required></label>
+    </form>
+    {% endif %}
+  </section>
+  <section class="card ed-sure">
+    <h3>{{ icon('calendar', 18) }} Berat son günleri</h3>
+    {% for x in bekleyen %}
+    <div class="ed-sure-r">
+      <span><b>{{ x.ad }}</b><small>{{ x.son.strftime('%d.%m.%Y') }} · {{ kalan_yazi(x.kalan) }}</small></span>
+      {% if x.kontrol and x.kontrol.durum == 'hata' %}<span class="st-pill red">Hata var</span>
+      {% elif x.kontrol %}<span class="st-pill blue">Kontrol edildi</span>
+      {% else %}<span class="st-pill gray">Kontrol edilmedi</span>{% endif %}
+    </div>
+    {% else %}<p class="muted">Yaklaşan berat yüklemesi yok ya da hepsinin GİB onayı görüldü.</p>{% endfor %}
+    <p class="small-note">{{ 'Kurumlar' if kurum else 'Gelir vergisi mükellefleri' }} için aylık yükleme: ayı izleyen 4. ayın {{ '14' if kurum else '10' }}'u (Aralık: {{ 'Mayıs 14' if kurum else 'Nisan 10' }}). GİB'in uzatma duyurularını ayrıca kontrol edin.</p>
+  </section>
+</div>
+
+{% if yillar|length > 1 %}<div class="seg">{% for y in yillar %}<a class="seg-i {{ 'on' if y == yil }}" href="/mukellef/{{ c.id }}/e-defter?yil={{ y }}">{{ y }}</a>{% endfor %}</div>{% endif %}
+
+{% for k in aylar %}{% set r = k.sonuc %}
+<section class="card ed-ay ed-{{ k.durum }}">
+  <header>
+    <h2>{{ AYLAR[k.ay - 1] }} {{ k.yil }}</h2>
+    {% if k.durum == 'hata' %}<span class="st-pill red">{{ icon('alert', 14) }} Gönderilmeden düzeltilmeli</span>
+    {% elif k.durum == 'uyari' %}<span class="st-pill amber">{{ icon('warn', 14) }} Uyarı var</span>
+    {% else %}<span class="st-pill green">{{ icon('check', 14) }} Sorun bulunmadı</span>{% endif %}
+    {% if k.gib_onay %}<span class="st-pill navy">GİB onaylı berat · {{ k.gib_onay.strftime('%d.%m.%Y') }}</span>{% endif %}
+  </header>
+  <div class="ed-rakam">
+    <span><b>{{ r.madde }}</b> madde</span><span><b>{{ r.satir }}</b> satır</span>
+    <span>Toplam borç <b>{{ r.toplam_borc|tl }}</b> TL</span>
+    {% if r.son_gun %}<span>Berat son günü <b>{{ r.son_gun[8:10] }}.{{ r.son_gun[5:7] }}.{{ r.son_gun[:4] }}</b></span>{% endif %}
+    <span class="muted">{{ 'Luca mizanıyla karşılaştırıldı' if r.mizan else 'Bu ayın Luca mizanı yüklü değil; mizan karşılaştırması yapılmadı' }}</span>
+  </div>
+  {% for b in r.bulgular %}{{ bulgu_kart(b) }}{% endfor %}
+  {% if r.gecen %}<ul class="ed-gecen">{% for g in r.gecen %}<li>{{ icon('check', 14) }} {{ g }}</li>{% endfor %}</ul>{% endif %}
+  <p class="small-note">Son kontrol {{ k.created_at.strftime('%d.%m.%Y %H:%M') }}{% if k.kullanici %} · {{ k.kullanici }}{% endif %}</p>
+</section>
+{% else %}
+<section class="card empty"><span class="sum-ic">{{ icon('book', 28) }}</span><div class="big">Henüz e-Defter kontrol edilmedi</div>
+  <p class="muted">Bir ayın e-Defter dosyalarını yükleyince sonuç burada ay ay görünür.</p></section>
+{% endfor %}
+
+{% if not sh.misafir %}
+<form method="post" action="/mukellef/{{ c.id }}/e-defter" class="ed-takip">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="islem" value="takip">
+  {% if c.edefter %}<span class="muted">Berat son günleri "Bu Ay Ne Kaldı?" ekranında gösteriliyor.</span>
+    <button class="link" name="deger" value="0">Gösterme</button>
+  {% else %}<span class="muted">Bu mükellef e-Defter kullanıyorsa berat son günlerini "Bu Ay Ne Kaldı?" ekranında göster:</span>
+    <button class="btn sm" name="deger" value="1">Göster</button>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

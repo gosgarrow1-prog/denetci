@@ -65,6 +65,8 @@ class Client(Base):
     cerceve: Mapped[str] = mapped_column(String(32), default="THP_VUK")
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     buro_id: Mapped[int | None] = mapped_column(Integer, index=True)  # DEMO mükelleflerde boş (tüm bürolar görür)
+    # e-Defter kullanıyor mu (Bu Ay Ne Kaldı'da berat takibi). İlk e-Defter kontrolünde kendiliğinden açılır.
+    edefter: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -348,6 +350,23 @@ class IsDurumu(Base):
     ay: Mapped[int] = mapped_column(Integer)
     is_turu: Mapped[str] = mapped_column(String(16))
     durum: Mapped[str] = mapped_column(String(16), default="verildi")
+    kullanici: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class EDefterKontrol(Base):
+    """e-Defter Yardımcısı'nın bir mükellefin bir ayı için son kontrol sonucu (ay başına tek kayıt, yeniden yüklenince
+    güncellenir). XML dosyalarının kendisi saklanmaz; yalnızca özet, bulgular ve ana hesap toplamları."""
+
+    __tablename__ = "edefter_kontrolleri"
+    __table_args__ = (UniqueConstraint("client_id", "yil", "ay"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    yil: Mapped[int] = mapped_column(Integer)
+    ay: Mapped[int] = mapped_column(Integer)
+    durum: Mapped[str] = mapped_column(String(16))  # temiz, uyari, hata
+    gib_onay: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sonuc: Mapped[dict] = mapped_column(JSON, default=dict)
     kullanici: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
